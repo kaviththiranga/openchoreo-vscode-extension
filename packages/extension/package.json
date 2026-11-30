@@ -17,7 +17,7 @@
   "occVersion": "v1.3.3",
   "openchoreoSkills": {
     "repository": "openchoreo/skills",
-    "ref": "cefd81bc16b79bd2de0f6284e6fa06d6c15825b7"
+    "ref": "504dbd43f45eb36b3d1ebac968495d57a096bb66"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -538,7 +538,6 @@
           "group": "navigation@3"
         }
       ],
-
       "webview/context": [
         {
           "command": "openchoreo.createComponent",
@@ -877,7 +876,11 @@
         },
         "openchoreo.languageServer": {
           "type": "string",
-          "enum": ["auto", "occ", "bundled"],
+          "enum": [
+            "auto",
+            "occ",
+            "bundled"
+          ],
           "enumDescriptions": [
             "Use `occ lsp` when the installed occ has it, else the server bundled with the extension.",
             "Always use `occ lsp`. Shows an error when the installed occ does not have it.",
