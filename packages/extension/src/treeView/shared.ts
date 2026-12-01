@@ -208,6 +208,9 @@ export function toTreeItem(element: ResourceNodeData): vscode.TreeItem {
   if (element.description) {
     treeItem.description = element.description;
   }
+  if (element.tooltip) {
+    treeItem.tooltip = element.tooltip;
+  }
 
   // Non-clickable node types
   const NON_CLICKABLE: ReadonlySet<string> = new Set([

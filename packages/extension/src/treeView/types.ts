@@ -66,6 +66,8 @@ export interface ResourceNodeData {
   type: ResourceNodeType;
   contextValue: string;
   description?: string;
+  /** Hover text. */
+  tooltip?: string;
   /** Override the default icon from NODE_ICON_MAP. */
   icon?: string;
 

@@ -1,7 +1,7 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { kindSpecForNode } from '../kinds/registry';
+import { kindSpecForNode, servedByServer } from '../kinds/registry';
 import { fetchKindNodes } from './kindList';
 import * as vscode from 'vscode';
 import { OccConfigAuthProvider } from '../auth/authProvider';
@@ -108,6 +108,14 @@ export class ClusterExplorerProvider
         childrenMode: 'lazy',
         lazyChildrenKey: 'cluster-project-types',
       },
+      ...(servedByServer('ClusterEndpointType') ? [{
+        label: 'Cluster Endpoint Types',
+        type: 'infra-category' as const,
+        icon: 'cluster-endpoint-type',
+        contextValue: 'infra-category_creatable',
+        childrenMode: 'lazy' as const,
+        lazyChildrenKey: 'cluster-endpoint-types',
+      }] : []),
       {
         label: 'Cluster Workflows',
         type: 'infra-category',
@@ -200,6 +208,10 @@ export class ClusterExplorerProvider
           return this.fetchClusterList('/api/v1/clusterresourcetypes', 'cluster-resource-type');
         case 'cluster-project-types':
           return fetchKindNodes(await this.requireClient(), 'ClusterProjectType', {
+            contextValueFor: (t) => this.resolveContextValue(t),
+          });
+        case 'cluster-endpoint-types':
+          return fetchKindNodes(await this.requireClient(), 'ClusterEndpointType', {
             contextValueFor: (t) => this.resolveContextValue(t),
           });
         case 'cluster-workflows':

@@ -13,6 +13,7 @@ import {
 import { OccConfigAuthProvider } from './auth/authProvider';
 import { OccCliDetector } from './auth/occCliDetector';
 import { LoginRunner } from './auth/loginRunner';
+import { setVersionGate } from './kinds/registry';
 import { ApiClientManager } from './api/apiClient';
 import { ResourceExplorerProvider } from './treeView/resourceExplorer';
 import { InfrastructureExplorerProvider } from './treeView/infrastructureExplorer';
@@ -91,6 +92,9 @@ export async function activate(
   // Track the connected control plane's version for version-gated features
   const serverInfo = new ServerInfoService(authProvider, apiClientManager);
   context.subscriptions.push(serverInfo);
+
+  // Tree views hide kinds the connected control plane doesn't serve yet.
+  setVersionGate((major, minor) => serverInfo.supports(major, minor, true));
 
   // Initialize status bar
   const statusBar = new StatusBarManager(authProvider, occCliDetector, loginRunner, serverInfo);
@@ -288,7 +292,12 @@ export async function activate(
       if (e.affectsConfiguration('openchoreo.languageServer')) void languageServer?.restart();
       else if (e.affectsConfiguration('openchoreo.schemaVersion')) void languageServer?.refresh();
     }),
-    serverInfo.onDidChange(() => void languageServer?.refresh()),
+    serverInfo.onDidChange(() => {
+      void vscode.commands.executeCommand('setContext', 'openchoreo.releaseLines', serverInfo.supports(1, 4));
+      void languageServer?.refresh();
+      infrastructureExplorer.refresh();
+      clusterExplorer.refresh();
+    }),
     authProvider.onDidChangeSession(() => {
       setResourceContextId(resourceContextId(authProvider.getContextInfo()));
       if (authProvider.getSession()) {

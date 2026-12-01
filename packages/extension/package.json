@@ -482,6 +482,18 @@
         "icon": "$(history)"
       },
       {
+        "command": "openchoreo.createReleaseLine",
+        "title": "New Release Line…",
+        "category": "OpenChoreo",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "openchoreo.openEndpointUrl",
+        "title": "Open URL",
+        "category": "OpenChoreo",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "openchoreo.debugLocally",
         "title": "Debug Against Environment",
         "category": "OpenChoreo",
@@ -697,6 +709,16 @@
           "command": "openchoreo.rollbackBinding",
           "when": "webviewId == openchoreo.sidebar && nodeType == 'release-binding' && isPromotable",
           "group": "1_actions@9"
+        },
+        {
+          "command": "openchoreo.openEndpointUrl",
+          "when": "webviewId == openchoreo.sidebar && nodeType == 'endpoint-release-binding'",
+          "group": "1_actions"
+        },
+        {
+          "command": "openchoreo.createReleaseLine",
+          "when": "webviewId == openchoreo.sidebar && nodeType == component && openchoreo.releaseLines",
+          "group": "1_actions@5"
         }
       ],
       "view/item/context": [
@@ -758,6 +780,14 @@
         },
         {
           "command": "openchoreo.rollbackBinding",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.openEndpointUrl",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.createReleaseLine",
           "when": "false"
         },
         {

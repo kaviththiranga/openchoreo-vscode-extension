@@ -538,7 +538,100 @@ spec:
         name: my-cluster-role
   effect: allow
 `,
+
+  // OpenChoreo 1.4+
+  ReleaseLine: `apiVersion: openchoreo.dev/v1alpha1
+kind: ReleaseLine
+metadata:
+  name: next
+  namespace: "{{namespace}}"
+spec:
+  owner:
+    projectName: "{{project}}"
+    componentName: my-component
+  # Overrides of the component for this line only, e.g. build another branch:
+  workflow:
+    parameters:
+      repository:
+        revision:
+          branch: next
+`,
+
+  Endpoint: `apiVersion: openchoreo.dev/v1alpha1
+kind: Endpoint
+metadata:
+  name: my-endpoint
+  namespace: "{{namespace}}"
+spec:
+  owner:
+    projectName: "{{project}}"
+  type:
+    kind: ClusterEndpointType
+    name: public-http
+  visibility:
+    - external
+  backendRefs:
+    - name: main
+      component:
+        name: my-component
+        endpoint: http
+      weight: 100
+`,
+
+  EndpointReleaseBinding: `apiVersion: openchoreo.dev/v1alpha1
+kind: EndpointReleaseBinding
+metadata:
+  name: my-endpoint-development
+  namespace: "{{namespace}}"
+spec:
+  owner:
+    projectName: "{{project}}"
+    endpointName: my-endpoint
+  environment: development
+`,
+
+  EndpointType: `apiVersion: openchoreo.dev/v1alpha1
+kind: EndpointType
+metadata:
+  name: my-endpoint-type
+  namespace: "{{namespace}}"
+spec:
+  parameters:
+    openAPIV3Schema:
+      type: object
+      properties:
+        pathPrefix:
+          type: string
+          default: /
+  resources:
+    - id: httproute
+      includeWhen: \${"external" in visibility}
+      template:
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: \${metadata.name}
+          namespace: \${metadata.namespace}
+          labels: \${metadata.labels}
+        spec:
+          parentRefs:
+            - name: \${gateway.ingress.external.name}
+              namespace: \${gateway.ingress.external.namespace}
+          rules:
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: \${parameters.pathPrefix}
+              backendRefs: |
+                \${backends.filter(b, b.serviceName != "")
+                  .map(b, {"name": b.serviceName, "port": b.port, "weight": b.weight})}
+`,
 };
+
+// The cluster-wide EndpointType: the same template without a namespace.
+CRD_KIND_TO_SCAFFOLD.ClusterEndpointType = CRD_KIND_TO_SCAFFOLD.EndpointType
+  .replace('kind: EndpointType', 'kind: ClusterEndpointType')
+  .replace('  namespace: "{{namespace}}"\n', '');
 
 /**
  * Templates that differ by OpenChoreo version, keyed by kind. The newest

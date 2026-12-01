@@ -1,6 +1,7 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import { lineOwner, MAIN_LINE, newBindingName, onLine } from '../services/releaseLines';
 import type { GitOpsRepoIndex } from '../gitops/repoIndex';
 import { confirmApiWrite, gitopsOwner, ownerFromExtra, type GitOpsOwner } from '../gitops/managed';
 import { fetchLive, liveUri } from '../gitops/compare';
@@ -512,6 +513,7 @@ export function registerCommands(
             releaseName,
             action: 'Promote',
             owner: ownerFromExtra(node.extra),
+            releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
           vscode.window.showErrorMessage(
@@ -545,6 +547,7 @@ export function registerCommands(
             },
           );
           const releases = (data?.items ?? [])
+            .filter(r => onLine(r, node.extra?.releaseLine))
             .map(r => (r.metadata?.name as string))
             .filter(Boolean);
 
@@ -567,6 +570,7 @@ export function registerCommands(
             releaseName: picked.label,
             action: 'Deploy',
             owner: ownerFromExtra(node.extra),
+            releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
           vscode.window.showErrorMessage(
@@ -634,6 +638,7 @@ export function registerCommands(
             releaseName: node.resourceName,
             action: 'Deploy',
             owner: ownerFromExtra(node.extra),
+            releaseLine: node.extra?.releaseLine,
           });
         } catch (error) {
           vscode.window.showErrorMessage(
@@ -710,7 +715,7 @@ export function registerCommands(
           const client = await apiClientManager.getClient();
           if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
           const current = node.extra.releaseName;
-          const releases = (await listComponentReleases(client, node.namespace, node.component)).filter((r) => r.name !== current);
+          const releases = (await listComponentReleases(client, node.namespace, node.component, node.extra.releaseLine ?? MAIN_LINE)).filter((r) => r.name !== current);
           if (releases.length === 0) {
             vscode.window.showInformationMessage(`${node.component} has no earlier release to roll back to.`);
             return;
@@ -720,7 +725,7 @@ export function registerCommands(
               label: r.name,
               description: r.created ? new Date(r.created).toLocaleString() : undefined,
             })),
-            { placeHolder: `Roll ${node.extra.environment} back from ${current || 'its current release'} to…`, ignoreFocusOut: true },
+            { placeHolder: `Roll ${node.extra.environment}${node.extra.releaseLine ? ` (${node.extra.releaseLine})` : ''} back from ${current || 'its current release'} to…`, ignoreFocusOut: true },
           );
           if (!picked) return;
           await openOrUpdateReleaseBinding(client, fsProvider, {
@@ -731,6 +736,7 @@ export function registerCommands(
             releaseName: picked.label,
             action: 'Roll Back',
             owner: ownerFromExtra(node.extra),
+            releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
           vscode.window.showErrorMessage(
@@ -739,6 +745,39 @@ export function registerCommands(
         }
       },
     ),
+  );
+
+  // A new release line of a component (OpenChoreo 1.4): a scaffold owned by it
+  context.subscriptions.push(
+    vscode.commands.registerCommand('openchoreo.createReleaseLine', async (arg: unknown) => {
+      const node = resolveNode(arg, sidebarProvider);
+      if (!node?.namespace || !node?.component) return;
+      const name = await vscode.window.showInputBox({
+        prompt: `Name of the new release line of ${node.component}`,
+        placeHolder: 'e.g. next, v2, canary',
+        ignoreFocusOut: true,
+        validateInput: (v) => (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(v)
+          ? 'Lowercase letters, digits and -, starting and ending with a letter or digit.'
+          : v === 'main' || v === 'default' ? `${v} is reserved: main is the component's own line.` : undefined),
+      });
+      if (!name) return;
+      const scaffold = withName(CRD_KIND_TO_SCAFFOLD.ReleaseLine, name)
+        .replace('componentName: my-component', `componentName: ${node.component}`);
+      await openScaffold('ReleaseLine', fsProvider, node.namespace, node.project, scaffold);
+    }),
+  );
+
+  // Open the URL an endpoint resolved in an environment (OpenChoreo 1.4)
+  context.subscriptions.push(
+    vscode.commands.registerCommand('openchoreo.openEndpointUrl', async (arg: unknown) => {
+      const node = resolveNode(arg, sidebarProvider);
+      const url = node?.extra?.url;
+      if (!url) {
+        vscode.window.showInformationMessage(`${node?.label ?? 'This binding'} has no URL yet. It appears once the endpoint is ready in the environment.`);
+        return;
+      }
+      await vscode.env.openExternal(vscode.Uri.parse(url));
+    }),
   );
 
   // Trigger the component's configured workflow directly
@@ -1318,6 +1357,7 @@ spec:
             'component-types': 'ComponentType',
             'resource-types': 'ResourceType',
             'project-types': 'ProjectType',
+            'endpoint-types': 'EndpointType',
             'workflows': 'Workflow',
             'traits': 'Trait',
             'secret-references': 'SecretReference',
@@ -1328,6 +1368,7 @@ spec:
             'cluster-component-types': 'ClusterComponentType',
             'cluster-resource-types': 'ClusterResourceType',
             'cluster-project-types': 'ClusterProjectType',
+            'cluster-endpoint-types': 'ClusterEndpointType',
             'cluster-workflows': 'ClusterWorkflow',
             'cluster-traits': 'ClusterTrait',
             'cluster-data-planes': 'ClusterDataPlane',
@@ -1661,17 +1702,20 @@ async function openOrUpdateReleaseBinding(
     action?: string;
     /** Owner of the component or source binding, when a GitOps tool manages it. */
     owner?: GitOpsOwner;
+    /** Release line (OpenChoreo 1.4); main when unset. */
+    releaseLine?: string;
   },
 ): Promise<void> {
-  const { namespace: ns, project, component, environment, releaseName } = opts;
+  const { namespace: ns, project, component, environment, releaseName, releaseLine } = opts;
+  const newName = newBindingName(component, environment, releaseLine);
 
-  // Check if a binding already exists for this component+environment
+  // Check if a binding already exists for this component, line and environment
   const { data } = await client.GET(
     '/api/v1/namespaces/{namespaceName}/releasebindings',
     { params: { path: { namespaceName: ns }, query: { component } } },
   );
   const existing = (data?.items ?? []).find(
-    (b) => (b as { spec?: { environment?: string } }).spec?.environment === environment,
+    (b) => (b as { spec?: { environment?: string } }).spec?.environment === environment && onLine(b, releaseLine),
   );
 
   const desired: Record<string, unknown> = existing
@@ -1684,13 +1728,13 @@ async function openOrUpdateReleaseBinding(
     : {
         apiVersion: 'openchoreo.dev/v1alpha1',
         kind: 'ReleaseBinding',
-        metadata: { name: `${component}-${environment}`, namespace: ns },
-        spec: { owner: { projectName: project, componentName: component }, environment, releaseName },
+        metadata: { name: newName, namespace: ns },
+        spec: { owner: lineOwner(project, component, releaseLine), environment, releaseName },
       };
   const decision = await confirmApiWrite(
     {
       kind: 'ReleaseBinding',
-      name: (existing?.metadata?.name as string) ?? `${component}-${environment}`,
+      name: (existing?.metadata?.name as string) ?? newName,
       owner: gitopsOwner(existing?.metadata as Parameters<typeof gitopsOwner>[0]) ?? opts.owner,
       isNew: !existing,
     },
@@ -1743,14 +1787,11 @@ async function openOrUpdateReleaseBinding(
       apiVersion: 'openchoreo.dev/v1alpha1',
       kind: 'ReleaseBinding',
       metadata: {
-        name: `${component}-${environment}`,
+        name: newName,
         namespace: ns,
       },
       spec: {
-        owner: {
-          projectName: project,
-          componentName: component,
-        },
+        owner: lineOwner(project, component, releaseLine),
         environment,
         releaseName,
       },
@@ -1793,16 +1834,18 @@ async function fetchLiveQuietly(
   }
 }
 
-/** A component's releases, newest first. */
+/** A component's releases, newest first: those of one release line when `line` is given. */
 async function listComponentReleases(
   client: ApiClient,
   namespace: string,
   component: string,
+  line?: string,
 ): Promise<Array<{ name: string; created?: string }>> {
   const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/componentreleases', {
     params: { path: { namespaceName: namespace }, query: { component } },
   });
   return (data?.items ?? [])
+    .filter((r) => line === undefined || onLine(r, line))
     .map((r) => ({ name: r.metadata?.name as string, created: r.metadata?.creationTimestamp as string | undefined }))
     .filter((r) => !!r.name)
     .sort((a, b) => Date.parse(b.created ?? '') - Date.parse(a.created ?? ''));

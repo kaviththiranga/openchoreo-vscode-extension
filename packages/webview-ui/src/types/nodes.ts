@@ -12,6 +12,7 @@ export type ResourceNodeType =
   | 'workload' | 'deployment-pipeline'
   | 'resource-category' | 'resource' | 'resource-release' | 'resource-release-binding'
   | 'project-release-binding' | 'project-type' | 'cluster-project-type'
+  | 'release-line' | 'endpoint' | 'endpoint-release-binding' | 'endpoint-type' | 'cluster-endpoint-type'
   | 'infra-category' | 'environment' | 'data-plane' | 'workflow-plane'
   | 'observability-plane' | 'component-type' | 'resource-type' | 'workflow' | 'trait'
   | 'secret-reference' | 'namespace-role' | 'namespace-role-binding'
@@ -30,6 +31,7 @@ export interface ResourceNodeData {
   type: ResourceNodeType;
   contextValue: string;
   description?: string;
+  tooltip?: string;
   icon?: string;
   namespace?: string;
   project?: string;

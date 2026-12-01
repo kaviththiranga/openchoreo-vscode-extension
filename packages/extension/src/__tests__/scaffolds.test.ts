@@ -84,3 +84,26 @@ describe('scaffold names', () => {
     expect(named.match(/name: shop/g)).toHaveLength(1);
   });
 });
+
+describe('OpenChoreo 1.4 scaffolds', () => {
+  // The language server's own checks, loaded by path (it is a separate package).
+  const server = (file: string) => import(/* @vite-ignore */ path.resolve(__dirname, '../../../language-server', file));
+  type Diagnostic = { message: string };
+
+  it.each(['ReleaseLine', 'Endpoint', 'EndpointReleaseBinding', 'EndpointType', 'ClusterEndpointType'])('%s template passes the 1.4 schema and CEL checks', async (kind) => {
+    const { validateDocument } = await server('src/validation/validator.ts');
+    const { checkCelExpressions } = await server('src/validation/celChecker.ts');
+    const { useCelModel } = await server('src/completion/cel/types.ts');
+    const { TextDocument } = await server('node_modules/vscode-languageserver-textdocument/lib/umd/main.js');
+    const text = CRD_KIND_TO_SCAFFOLD[kind].replace(/\{\{\w+\}\}/g, 'x');
+    const schema = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../../schemas/1.4/${kind.toLowerCase()}.json`), 'utf8'));
+    const file = TextDocument.create('file:///s.yaml', 'yaml', 1, text);
+    useCelModel('1.4');
+    try {
+      expect(validateDocument(text, schema, file).map((d: Diagnostic) => d.message)).toEqual([]);
+      expect(checkCelExpressions(file, kind).map((d: Diagnostic) => d.message)).toEqual([]);
+    } finally {
+      useCelModel('1.3');
+    }
+  }, 30_000);
+});

@@ -608,6 +608,19 @@ export function kindSpec(kind: string): KindSpec | undefined {
   return BY_KIND.get(kind);
 }
 
+let versionGate: (major: number, minor: number) => boolean = () => true;
+
+/** Tell the registry which OpenChoreo version the connected control plane runs. */
+export function setVersionGate(gate: (major: number, minor: number) => boolean): void {
+  versionGate = gate;
+}
+
+/** False for kinds newer than the connected control plane (true while its version is unknown). */
+export function servedByServer(kind: string): boolean {
+  const since = kindSpec(kind)?.since;
+  return !since || versionGate(...since);
+}
+
 export function kindSpecForNode(nodeType: ResourceNodeType | string): KindSpec | undefined {
   return BY_NODE_TYPE.get(nodeType as ResourceNodeType);
 }

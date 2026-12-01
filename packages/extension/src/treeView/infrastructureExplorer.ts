@@ -1,7 +1,7 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { kindSpecForNode } from '../kinds/registry';
+import { kindSpecForNode, servedByServer } from '../kinds/registry';
 import { fetchKindNodes } from './kindList';
 import * as vscode from 'vscode';
 import { OccConfigAuthProvider } from '../auth/authProvider';
@@ -167,6 +167,15 @@ export class InfrastructureExplorerProvider
         childrenMode: 'lazy',
         lazyChildrenKey: 'project-types',
       },
+      ...(servedByServer('EndpointType') ? [{
+        label: 'Endpoint Types',
+        type: 'infra-category' as const,
+        icon: 'endpoint-type',
+        contextValue: 'infra-category_creatable',
+        namespace: ns,
+        childrenMode: 'lazy' as const,
+        lazyChildrenKey: 'endpoint-types',
+      }] : []),
       {
         label: 'Workflows',
         type: 'infra-category',
@@ -259,6 +268,11 @@ export class InfrastructureExplorerProvider
           return this.fetchResourceTypes(element.namespace!);
         case 'project-types':
           return fetchKindNodes(await this.requireClient(), 'ProjectType', {
+            namespace: element.namespace!,
+            contextValueFor: (t) => this.resolveContextValue(t),
+          });
+        case 'endpoint-types':
+          return fetchKindNodes(await this.requireClient(), 'EndpointType', {
             namespace: element.namespace!,
             contextValueFor: (t) => this.resolveContextValue(t),
           });

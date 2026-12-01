@@ -130,6 +130,7 @@ export function TreeNode({ node, section, depth, parentPath, childrenMap, staleN
         style={{ paddingLeft: '8px' }}
         data-vscode-context={contextData}
         data-node-id={nodeId}
+        title={node.tooltip}
         onClick={(e) => { e.stopPropagation(); onClick(); }}
       >
         {guides}

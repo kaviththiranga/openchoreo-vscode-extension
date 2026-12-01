@@ -1,7 +1,8 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { kindSpecForNode } from '../kinds/registry';
+import { lineOf, listReleaseLines, MAIN_LINE } from '../services/releaseLines';
+import { kindSpecForNode, PARENT_SEPARATOR } from '../kinds/registry';
 import { fetchKindNodes } from './kindList';
 import * as vscode from 'vscode';
 import { OccConfigAuthProvider } from '../auth/authProvider';
@@ -188,6 +189,10 @@ export class ResourceExplorerProvider
           });
         case 'resource-release-bindings':
           return this.fetchResourceReleaseBindings(client, element);
+        case 'project-endpoints':
+          return this.fetchEndpoints(client, element);
+        case 'endpoint-bindings':
+          return this.fetchEndpointBindings(client, element);
         case 'workflow-run-steps':
           return this.fetchWorkflowRunSteps(element);
         case 'k8s-resource-tree':
@@ -327,6 +332,29 @@ export class ResourceExplorerProvider
       }
     } catch {
       // No /projectreleasebindings endpoint on this control plane.
+    }
+
+    // Endpoints (OpenChoreo 1.4+): the project's routes to its components.
+    try {
+      const { data: endpointData, error: endpointError } = await client.GET(
+        '/api/v1/namespaces/{namespaceName}/endpoints' as never,
+        { params: { path: { namespaceName: ns }, query: { project: proj } } } as never,
+      ) as { data?: { items?: unknown[] }; error?: unknown };
+      const count = endpointData?.items?.length ?? 0;
+      if (!endpointError && count > 0) {
+        children.push({
+          label: `Endpoints (${count})`,
+          type: 'resource-category',
+          contextValue: 'resource-category',
+          icon: 'endpoint',
+          namespace: ns,
+          project: proj,
+          childrenMode: 'lazy',
+          lazyChildrenKey: 'project-endpoints',
+        });
+      }
+    } catch {
+      // No /endpoints on this control plane.
     }
 
     if (children.length === 0) {
@@ -509,15 +537,18 @@ export class ResourceExplorerProvider
 
     return items.map((item) => {
       const isDeleting = !!(item as { metadata?: { deletionTimestamp?: string } }).metadata?.deletionTimestamp;
+      const line = lineOf(item);
       return {
         label: (item.metadata?.name as string) ?? 'unknown',
         type: 'component-release' as const,
         contextValue: 'component-release',
-        description: isDeleting ? '(deleting)' : undefined,
+        // Releases of a release line (OpenChoreo 1.4) show it; deploying one targets that line.
+        description: isDeleting ? '(deleting)' : line !== MAIN_LINE ? line : undefined,
         namespace: element.namespace,
         project: element.project,
         component: element.component,
         resourceName: item.metadata?.name as string,
+        ...(line !== MAIN_LINE ? { extra: { releaseLine: line } } : {}),
         childrenMode: 'none' as const,
       };
     });
@@ -532,6 +563,7 @@ export class ResourceExplorerProvider
     const component = element.component!;
 
     // Fetch bindings, project, and pipeline in parallel
+    const releaseLines = listReleaseLines(client, ns, component);
     const [bindingsRes, projectRes] = await Promise.all([
       client.GET('/api/v1/namespaces/{namespaceName}/releasebindings', {
         params: { path: { namespaceName: ns }, query: { component } },
@@ -592,6 +624,49 @@ export class ResourceExplorerProvider
       }
     }
 
+    const lines = await releaseLines;
+    const allLines = [...new Set([...(lines ?? [MAIN_LINE]), ...bindings.map(lineOf)])];
+    const build = (own: typeof bindings, line?: string) =>
+      this.bindingNodes(own, envOrder, promotionTargets, element, bindingContext, line).map(mark);
+    if (allLines.length <= 1) return build(bindings);
+
+    // Release lines (OpenChoreo 1.4): each line deploys on its own, one binding per environment.
+    return allLines.map((line) => {
+      const own = bindings.filter((b) => lineOf(b) === line);
+      const deployed = own.map((b) => (b as { spec?: { environment?: string } }).spec?.environment).filter(Boolean);
+      const isMain = line === MAIN_LINE;
+      return {
+        label: line,
+        type: isMain ? 'component-category' as const : 'release-line' as const,
+        icon: 'release-line',
+        contextValue: isMain ? 'component-category' : this.resolveContextValue('release-line'),
+        description: deployed.length ? deployed.join(', ') : '(not deployed)',
+        tooltip: isMain ? 'The main line: the component\'s own configuration.' : `Release line ${line}`,
+        namespace: ns,
+        project,
+        component,
+        ...(isMain ? {} : { resourceName: `${component}${PARENT_SEPARATOR}${line}` }),
+        extra: { ...element.extra, releaseLine: line },
+        childrenMode: 'preloaded' as const,
+        children: build(own, line),
+      };
+    });
+  }
+
+  /** Bindings of one line, merged with the pipeline's environments in promotion order. */
+  private bindingNodes(
+    bindings: Array<{ metadata?: Record<string, unknown>; spec?: unknown }>,
+    envOrder: string[],
+    promotionTargets: Record<string, string[]>,
+    element: ResourceNodeData,
+    bindingContext: (isDeleting: boolean, suffix?: string) => string,
+    line?: string,
+  ): ResourceNodeData[] {
+    const ns = element.namespace!;
+    const project = element.project!;
+    const component = element.component!;
+    const lineExtra: Record<string, string> = line && line !== MAIN_LINE ? { releaseLine: line } : {};
+
     // Build a map of environment → binding
     const bindingByEnv: Record<string, typeof bindings[0]> = {};
     for (const b of bindings) {
@@ -602,7 +677,7 @@ export class ResourceExplorerProvider
     // If no pipeline, fall back to showing only existing bindings
     if (envOrder.length === 0) {
       if (bindings.length === 0) {
-        return [{ label: 'No release bindings', type: 'empty', contextValue: 'empty', childrenMode: 'none' }];
+        return [{ label: line ? 'Not deployed' : 'No release bindings', type: 'empty', contextValue: 'empty', childrenMode: 'none' }];
       }
       return bindings.map((item) => {
         const isDeleting = !!(item as { metadata?: { deletionTimestamp?: string } }).metadata?.deletionTimestamp;
@@ -615,10 +690,11 @@ export class ResourceExplorerProvider
           project,
           component,
           resourceName: item.metadata?.name as string,
+          extra: lineExtra,
           childrenMode: 'lazy' as const,
           lazyChildrenKey: 'k8s-resource-tree',
         };
-      }).map(mark);
+      });
     }
 
     // Merge pipeline environments with bindings
@@ -639,6 +715,7 @@ export class ResourceExplorerProvider
           component,
           resourceName: (binding.metadata?.name as string) ?? 'unknown',
           extra: {
+            ...lineExtra,
             environment: env,
             releaseName: releaseName ?? '',
             ...(targets.length > 0 ? { promotionTargets: targets.join(',') } : {}),
@@ -656,7 +733,7 @@ export class ResourceExplorerProvider
           namespace: ns,
           project,
           component,
-          extra: { environment: env },
+          extra: { ...lineExtra, environment: env },
           childrenMode: 'none',
         });
       }
@@ -682,7 +759,57 @@ export class ResourceExplorerProvider
       }
     }
 
-    return nodes.map(mark);
+    return nodes;
+  }
+
+  private async fetchEndpoints(client: Client, element: ResourceNodeData): Promise<ResourceNodeData[]> {
+    const ns = element.namespace!;
+    const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/endpoints' as never, {
+      params: { path: { namespaceName: ns }, query: { project: element.project! } },
+    } as never) as { data?: { items?: EndpointItem[] } };
+    const items = data?.items ?? [];
+    if (items.length === 0) return [{ label: 'No endpoints', type: 'empty', contextValue: 'empty', childrenMode: 'none' }];
+    return items.map((item) => {
+      const name = item.metadata?.name ?? 'unknown';
+      const isDeleting = !!item.metadata?.deletionTimestamp;
+      return markGitOps({
+        label: name,
+        type: 'endpoint' as const,
+        contextValue: isDeleting ? 'endpoint' : this.resolveContextValue('endpoint'),
+        description: isDeleting ? '(deleting)' : endpointSummary(item),
+        tooltip: item.spec?.type?.name ? `${item.spec.type.kind ?? 'EndpointType'} ${item.spec.type.name}` : undefined,
+        namespace: ns,
+        project: element.project,
+        resourceName: name,
+        childrenMode: 'lazy' as const,
+        lazyChildrenKey: 'endpoint-bindings',
+      }, item.metadata, element.extra);
+    });
+  }
+
+  private async fetchEndpointBindings(client: Client, element: ResourceNodeData): Promise<ResourceNodeData[]> {
+    const ns = element.namespace!;
+    const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/endpointreleasebindings' as never, {
+      params: { path: { namespaceName: ns }, query: { endpoint: element.resourceName! } },
+    } as never) as { data?: { items?: EndpointBindingItem[] } };
+    const items = data?.items ?? [];
+    if (items.length === 0) return [{ label: 'Not deployed', type: 'empty', contextValue: 'empty', childrenMode: 'none' }];
+    return items.map((item) => {
+      const name = item.metadata?.name ?? 'unknown';
+      const url = endpointUrl(item.status?.urls);
+      return markGitOps({
+        label: item.spec?.environment ?? name,
+        type: 'endpoint-release-binding' as const,
+        contextValue: item.metadata?.deletionTimestamp ? 'endpoint-release-binding' : this.resolveContextValue('endpoint-release-binding'),
+        description: url ?? item.spec?.endpointRelease,
+        tooltip: url ? `${url}\n${item.spec?.endpointRelease ?? ''}` : undefined,
+        namespace: ns,
+        project: element.project,
+        resourceName: name,
+        ...(url ? { extra: { url } } : {}),
+        childrenMode: 'none' as const,
+      }, item.metadata, element.extra);
+    });
   }
 
   private async fetchProjectResources(
@@ -957,4 +1084,32 @@ export class ResourceExplorerProvider
 
     return rootNodes.map(toNodeData);
   }
+}
+
+type EndpointItem = {
+  metadata?: { name?: string; deletionTimestamp?: string; labels?: Record<string, string>; annotations?: Record<string, string> };
+  spec?: { type?: { kind?: string; name?: string }; visibility?: string[]; backendRefs?: Array<{ name?: string; weight?: number }> };
+};
+type EndpointUrl = { scheme?: string; host?: string; port?: number; path?: string };
+type EndpointUrls = Partial<Record<'external' | 'internal' | 'namespace' | 'project', EndpointUrl>>;
+type EndpointBindingItem = {
+  metadata?: { name?: string; deletionTimestamp?: string; labels?: Record<string, string>; annotations?: Record<string, string> };
+  spec?: { environment?: string; endpointRelease?: string };
+  status?: { urls?: EndpointUrls };
+};
+
+/** "external · stable 90%, canary 10%": an endpoint's visibility and its traffic split. */
+export function endpointSummary(item: EndpointItem): string | undefined {
+  const backends = item.spec?.backendRefs ?? [];
+  const split = backends.length > 1 ? backends.map((b) => `${b.name} ${b.weight ?? 0}%`).join(', ') : undefined;
+  return [item.spec?.visibility?.join(', '), split].filter(Boolean).join(' · ') || undefined;
+}
+
+/** The most public URL a binding resolved: external, else internal, namespace, project. */
+export function endpointUrl(urls: EndpointUrls | undefined): string | undefined {
+  const url = urls?.external ?? urls?.internal ?? urls?.namespace ?? urls?.project;
+  if (!url?.host) return undefined;
+  const scheme = url.scheme ?? 'http';
+  const port = url.port && !((scheme === 'http' && url.port === 80) || (scheme === 'https' && url.port === 443)) ? `:${url.port}` : '';
+  return `${scheme}://${url.host}${port}${url.path && url.path !== '/' ? url.path : ''}`;
 }
