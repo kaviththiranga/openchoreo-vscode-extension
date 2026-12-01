@@ -22,6 +22,9 @@ import { loadSchemas, CrdSchemaMap } from './schemas/schemaLoader';
 import { documentAt, isolatedDocuments } from './documents';
 import { getCodeActions } from './codeActions';
 import { getDefinition } from './definitions';
+import { getReferences, prepareRename, rename } from './references';
+import { getSignatureHelp } from './signatureHelp';
+import { getInlayHints } from './inlayHints';
 import { schemaVersionOf, type SchemaVersion } from './openchoreoVersion';
 import { useCelModel } from './completion/cel/types';
 
@@ -61,6 +64,10 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       hoverProvider: true,
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       definitionProvider: true,
+      referencesProvider: true,
+      renameProvider: { prepareProvider: true },
+      inlayHintProvider: true,
+      signatureHelpProvider: { triggerCharacters: ['(', ','], retriggerCharacters: [','] },
       documentSymbolProvider: true,
     },
   };
@@ -97,6 +104,7 @@ connection.onNotification(
       return `${kind}(${names.length}): ${names.join(', ')}`;
     }).join(' | ');
     connection.console.log(`[OpenChoreo] Received resource schemas: ${total} — ${detail}`);
+    void connection.languages.inlayHint.refresh().catch(() => { /* client without refresh support */ });
   },
 );
 
@@ -183,6 +191,33 @@ connection.onDefinition((params) => {
   if (!document) return [];
   const { document: current, kind } = documentAt(document, document.offsetAt(params.position));
   return getDefinition(document, current, params.position, kind);
+});
+
+connection.languages.inlayHint.on((params) => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? getInlayHints(document, params.range, schemas, { resourceNames, resourceSchemas, details: resourceDetails }) : [];
+});
+
+connection.onSignatureHelp((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document) return null;
+  const { document: current, kind } = documentAt(document, document.offsetAt(params.position));
+  return getSignatureHelp(current, params.position, kind);
+});
+
+connection.onReferences((params) => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? getReferences(document, params.position, params.context.includeDeclaration) : [];
+});
+
+connection.onPrepareRename((params) => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? prepareRename(document, params.position) : null;
+});
+
+connection.onRenameRequest((params) => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? rename(document, params.position, params.newName) : null;
 });
 
 connection.onDocumentSymbol((params) => {

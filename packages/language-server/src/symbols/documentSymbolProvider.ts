@@ -62,6 +62,7 @@ function symbolsOf(textDocument: TextDocument): DocumentSymbol[] {
 function mapToSymbols(
   node: YAMLMap,
   textDocument: TextDocument,
+  inProperties = false,
 ): DocumentSymbol[] {
   const symbols: DocumentSymbol[] = [];
 
@@ -81,9 +82,20 @@ function mapToSymbols(
       end: valueRange ? valueRange.end : keyRange.end,
     };
 
-    if (isMap(item.value)) {
+    if (inProperties && isMap(item.value)) {
+      // A property of a schema (parameters, environmentConfigs): its type, and its own properties.
+      const nested = item.value.get('properties', true);
+      symbols.push({
+        name: key,
+        detail: schemaDetail(item.value),
+        kind: SymbolKind.Field,
+        range: fullRange,
+        selectionRange: keyRange,
+        children: isMap(nested) ? mapToSymbols(nested, textDocument, true) : [],
+      });
+    } else if (isMap(item.value)) {
       // Object → recurse
-      const children = mapToSymbols(item.value, textDocument);
+      const children = mapToSymbols(item.value, textDocument, key === 'properties' && isSchema(node));
       symbols.push({
         name: key,
         kind: SymbolKind.Object,
@@ -134,8 +146,12 @@ function seqToSymbols(
       if (!range) return;
 
       const children = mapToSymbols(item, textDocument);
+      // A template (resources[], creates[]): the kind it renders.
+      const template = item.get('template', true);
+      const rendered = isMap(template) ? template.get('kind') : undefined;
       symbols.push({
         name: label,
+        ...(typeof rendered === 'string' ? { detail: rendered } : {}),
         kind: SymbolKind.Object,
         range,
         selectionRange: range,
@@ -155,6 +171,25 @@ function seqToSymbols(
   });
 
   return symbols;
+}
+
+/** True for a map that is a JSON Schema node (has `type`, `properties` or `$ref`). */
+function isSchema(node: YAMLMap): boolean {
+  return node.has('type') || node.has('$ref') || node.has('properties');
+}
+
+/** "integer = 1", "string", "Storage" ($ref): what a schema property holds. */
+function schemaDetail(node: YAMLMap): string | undefined {
+  const type = node.get('type');
+  const ref = node.get('$ref');
+  const items = node.get('items', true);
+  const itemType = isMap(items) ? items.get('type') : undefined;
+  const base = typeof ref === 'string' ? ref.replace(/^#\/(\$defs|definitions)\//, '')
+    : type === 'array' && typeof itemType === 'string' ? `${itemType}[]`
+      : typeof type === 'string' ? type : undefined;
+  const fallback = node.get('default', true);
+  const value = isScalar(fallback) ? ` = ${String(fallback.value)}` : '';
+  return base ? base + value : undefined;
 }
 
 /** Try to find a recognizable name for an array item (map). */
