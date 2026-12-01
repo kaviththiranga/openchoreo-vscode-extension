@@ -6,8 +6,10 @@ import { bootstrapSnippets } from './bootstrapSnippets';
 import { celCompletions } from './celCompletions';
 import { celTypedMembers } from './celTypedMembers';
 import { editorAssists } from './editorAssists';
+import { editorRefactors } from './editorRefactors';
 import { hoverAndOutline } from './hoverAndOutline';
 import { liveValidation } from './liveValidation';
+import { openchoreo14Yaml } from './openchoreo14Yaml';
 import { parameterCompletions } from './parameterCompletions';
 import { smartCompletions } from './smartCompletions';
 
@@ -15,7 +17,7 @@ import { smartCompletions } from './smartCompletions';
  * Completions, validation, hover and outline in OpenChoreo YAML, with the
  * bundled language server. Workspaces: demo/seed/workspaces-language.sh.
  * url-shortener: smart-completions, parameter-completions, hover-and-outline, live-validation.
- * platform-config: cel-completions, cel-typed-members, editor-assists, bootstrap-snippets.
+ * platform-config: cel-completions, cel-typed-members, editor-assists, editor-refactors, openchoreo-14-yaml, bootstrap-snippets.
  */
 export const languageScenes: Scene[] = [
   smartCompletions,
@@ -26,5 +28,7 @@ export const languageScenes: Scene[] = [
   celCompletions,
   celTypedMembers,
   editorAssists,
+  editorRefactors,
+  openchoreo14Yaml,
   bootstrapSnippets,
 ];
