@@ -15,6 +15,7 @@ import { OccCliDetector } from './auth/occCliDetector';
 import { LoginRunner } from './auth/loginRunner';
 import { setVersionGate } from './kinds/registry';
 import { registerResourceCodeLens, ResourceCodeLensProvider } from './editor/resourceCodeLens';
+import { registerReportIssue } from './commands/reportIssue';
 import { ApiClientManager } from './api/apiClient';
 import { ResourceExplorerProvider } from './treeView/resourceExplorer';
 import { InfrastructureExplorerProvider } from './treeView/infrastructureExplorer';
@@ -300,6 +301,7 @@ export async function activate(
       clusterExplorer.refresh();
     }),
     authProvider.onDidChangeSession(() => {
+      void vscode.commands.executeCommand('setContext', 'openchoreo.loggedIn', !!authProvider.getSession());
       setResourceContextId(resourceContextId(authProvider.getContextInfo()));
       if (authProvider.getSession()) {
         void languageServer?.refresh();
@@ -308,6 +310,14 @@ export async function activate(
       }
     }),
   );
+  registerReportIssue(context, async () => ({
+    occ: (await occCliDetector.get()).version,
+    controlPlane: serverInfo.getVersion()?.raw,
+    languageServer: languageServer?.backend(),
+    schemaVersion: vscode.workspace.getConfiguration('openchoreo').get<string>('schemaVersion'),
+  }));
+  void vscode.commands.executeCommand('setContext', 'openchoreo.loggedIn', !!authProvider.getSession());
+
   // CodeLens above resources: deployments, builds, readiness, URLs and the portal link.
   const codeLens = new ResourceCodeLensProvider(authProvider, apiClientManager);
   registerResourceCodeLens(context, codeLens);

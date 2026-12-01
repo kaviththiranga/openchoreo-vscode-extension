@@ -49,6 +49,98 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "walkthroughs": [
+      {
+        "id": "openchoreo.getStarted",
+        "title": "Get Started with OpenChoreo",
+        "description": "Connect to your platform, create a component and ship it through your environments.",
+        "steps": [
+          {
+            "id": "cli",
+            "title": "Get the occ CLI",
+            "description": "The extension uses occ to log in and to reach your environments.\n[Download occ CLI](command:openchoreo.downloadCli)",
+            "media": {
+              "markdown": "resources/walkthrough/cli.md"
+            },
+            "completionEvents": [
+              "onCommand:openchoreo.downloadCli",
+              "onContext:openchoreo.loggedIn"
+            ]
+          },
+          {
+            "id": "login",
+            "title": "Log in to your control plane",
+            "description": "Opens your browser for your identity provider.\n[Login](command:openchoreo.login)",
+            "media": {
+              "markdown": "resources/walkthrough/login.md"
+            },
+            "completionEvents": [
+              "onContext:openchoreo.loggedIn"
+            ]
+          },
+          {
+            "id": "explore",
+            "title": "Explore your platform",
+            "description": "Projects, components, environments and types, live from the cluster.\n[Open the OpenChoreo sidebar](command:workbench.view.extension.openchoreo)",
+            "media": {
+              "markdown": "resources/walkthrough/explore.md"
+            },
+            "completionEvents": [
+              "onView:openchoreo.sidebar"
+            ]
+          },
+          {
+            "id": "component",
+            "title": "Create your first Component",
+            "description": "Open a scaffold, fill it in, and save it to create the component.\n[Create Resource](command:openchoreo.createDevResource)",
+            "media": {
+              "markdown": "resources/walkthrough/component.md"
+            },
+            "completionEvents": [
+              "onCommand:openchoreo.createComponent",
+              "onCommand:openchoreo.scaffoldFromProject"
+            ]
+          },
+          {
+            "id": "editing",
+            "title": "Edit YAML with help",
+            "description": "Completions, checks, Quick Fixes and CEL support in every OpenChoreo YAML file.",
+            "media": {
+              "markdown": "resources/walkthrough/editing.md"
+            },
+            "completionEvents": [
+              "onCommand:openchoreo.createDevResource",
+              "onCommand:openchoreo.openResource"
+            ]
+          },
+          {
+            "id": "deliver",
+            "title": "Build, deploy and promote",
+            "description": "Ship a release through your deployment pipeline from the sidebar.",
+            "media": {
+              "markdown": "resources/walkthrough/deliver.md"
+            },
+            "completionEvents": [
+              "onCommand:openchoreo.triggerBuild",
+              "onCommand:openchoreo.promoteBinding",
+              "onCommand:openchoreo.deployToEnv"
+            ]
+          },
+          {
+            "id": "ai",
+            "title": "Use OpenChoreo with AI agents",
+            "description": "MCP servers, skills and agents for VS Code chat and other agents.\n[Use with Other AI Agents…](command:openchoreo.setUpOtherAgents)",
+            "media": {
+              "markdown": "resources/walkthrough/ai.md"
+            },
+            "completionEvents": [
+              "onCommand:openchoreo.addToChat",
+              "onCommand:openchoreo.setUpOtherAgents"
+            ]
+          }
+        ]
+      }
+    ],
     "icons": {
       "openchoreo-visibility": {
         "description": "Observability Plane",
@@ -536,6 +628,12 @@
         "icon": "$(arrow-up)"
       },
       {
+        "command": "openchoreo.reportIssue",
+        "title": "Report Issue…",
+        "category": "OpenChoreo",
+        "icon": "$(report)"
+      },
+      {
         "command": "openchoreo.restartLanguageServer",
         "title": "Restart Language Server",
         "category": "OpenChoreo"
@@ -574,6 +672,11 @@
           "command": "openchoreo.gitopsCheckSync",
           "when": "view == openchoreo.gitops",
           "group": "navigation@3"
+        },
+        {
+          "command": "openchoreo.reportIssue",
+          "when": "view == openchoreo.sidebar",
+          "group": "9_help"
         }
       ],
       "webview/context": [
