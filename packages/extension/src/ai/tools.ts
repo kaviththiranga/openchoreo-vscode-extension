@@ -15,17 +15,23 @@ import type { ServerInfoService } from '../services/serverInfoService';
 import { CRD_KIND_TO_SCAFFOLD, scaffoldTemplate } from '../services/yamlService';
 import { registeredMcpServers } from '../mcp/mcpProvider';
 import { formatValidation, type ValidationResult } from './format';
+import { generateInRepository, type GenerateOutcome, type GenerateRequest, type PromoteRequest } from '../gitops/generate';
+import type { GitOpsRepoIndex } from '../gitops/repoIndex';
 
 export const TOOL_NAMES = {
   validate: 'openchoreo_validate_yaml',
   context: 'openchoreo_get_context',
   scaffold: 'openchoreo_scaffold_resource',
+  generateReleases: 'openchoreo_generate_releases',
+  promoteInRepository: 'openchoreo_promote_in_repository',
 } as const;
 
 export interface ToolDeps {
   validate: (text: string) => Promise<TextValidation>;
   authProvider: OccConfigAuthProvider;
   serverInfo: ServerInfoService;
+  /** The workspace's GitOps repository and occ, for the tools that write releases and bindings there. */
+  gitops?: { repoIndex: GitOpsRepoIndex; resolveBinary: () => string };
 }
 
 const text = (value: string) => new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(value)]);
@@ -77,7 +83,71 @@ export function registerLanguageModelTools(context: vscode.ExtensionContext, dep
         );
       },
     }),
+
+    vscode.lm.registerTool<GenerateRequest>(TOOL_NAMES.generateReleases, {
+      prepareInvocation: ({ input }) => ({
+        invocationMessage: `Generating ComponentReleases for ${describeScope(input)}`,
+        confirmationMessages: {
+          title: 'Generate ComponentReleases in the GitOps repository',
+          message: new vscode.MarkdownString(
+            `Run \`occ componentrelease generate\` for ${describeScope(input)}. It writes release files into the repository; nothing is committed or applied to the cluster.`,
+          ),
+        },
+      }),
+      async invoke({ input }) {
+        return text(formatGenerate(await generateInRepository(requireGitOps(deps), input), 'ComponentReleases'));
+      },
+    }),
+
+    vscode.lm.registerTool<PromoteRequest>(TOOL_NAMES.promoteInRepository, {
+      prepareInvocation: ({ input }) => ({
+        invocationMessage: `Promoting ${describeScope(input)} to ${input.environment} in the repository`,
+        confirmationMessages: {
+          title: `Promote to ${input.environment} in the GitOps repository`,
+          message: new vscode.MarkdownString(
+            `Run \`occ releasebinding generate --target-env ${input.environment}\` for ${describeScope(input)}. ` +
+              `It writes ReleaseBindings into the repository; your GitOps tool applies them after you commit and push.`,
+          ),
+        },
+      }),
+      async invoke({ input }) {
+        if (!input.environment) throw new Error('Pass the environment to promote to.');
+        return text(formatGenerate(await generateInRepository(requireGitOps(deps), input), `ReleaseBindings for ${input.environment}`));
+      },
+    }),
   );
+}
+
+function requireGitOps(deps: ToolDeps): NonNullable<ToolDeps['gitops']> {
+  if (!deps.gitops) throw new Error('No GitOps repository is open in this window. Open the repository that declares the OpenChoreo resources.');
+  return deps.gitops;
+}
+
+export function describeScope(req: GenerateRequest): string {
+  if (req.component) return `component ${req.component} of project ${req.project ?? '?'}`;
+  if (req.project) return `project ${req.project}`;
+  return 'all components';
+}
+
+/** What a generate run did, for the model: files, errors, and what to do next. */
+export function formatGenerate(outcome: GenerateOutcome, what: string): string {
+  const { result, root, command } = outcome;
+  const rel = (f: string) => vscode.workspace.asRelativePath(path.isAbsolute(f) ? f : path.join(root.fsPath, f));
+  const lines = [`Ran \`${command}\` in ${root.fsPath}.`];
+  if (result.generated.length) {
+    lines.push(`Wrote ${result.generated.length} ${what} file${result.generated.length === 1 ? '' : 's'}:`, ...result.generated.map((f) => `- ${rel(f)}`));
+    lines.push('Nothing is committed yet. Show the user the files; they review, commit and push (or use "Commit on a New Branch" from the GitOps view) for the GitOps tool to sync.');
+  } else if (result.unchanged?.length && !result.errors.length) {
+    lines.push(`Nothing changed since the last release, so nothing new was written. Current: ${result.unchanged.join(', ')}.`);
+  } else {
+    lines.push(`Nothing was generated${result.summary ? ` (${result.summary})` : ''}.`);
+    if (result.errors.some((e) => /component type .* not found|trait .* not found/i.test(e))) {
+      lines.push('occ renders releases from the repository, so the ComponentTypes and Traits the components use must be declared there too.');
+    }
+  }
+  if (result.errors.length) lines.push('Errors:', ...result.errors.map((e) => `- ${e}`));
+  if (result.summary && result.generated.length) lines.push(`Summary: ${result.summary}`);
+  return lines.join('\n');
 }
 
 async function readSource(input: { filePath?: string; content?: string }): Promise<{ label: string; text: string }> {

@@ -1323,6 +1323,83 @@
             "kind"
           ]
         }
+      },
+      {
+        "name": "openchoreo_generate_releases",
+        "displayName": "Generate Releases in Repository",
+        "toolReferenceName": "openchoreoGenerateReleases",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(tag)",
+        "tags": [
+          "openchoreo"
+        ],
+        "userDescription": "Generate ComponentReleases in the GitOps repository with occ, for all components, a project or one component.",
+        "modelDescription": "In a GitOps repository open in the editor, runs `occ componentrelease generate` in file-system mode: it renders immutable ComponentRelease files from the repository's Components, Workloads, ComponentTypes and Traits and writes them into the repository. Nothing is committed, pushed or applied to the cluster. Use it when the user wants to release changes made in a GitOps repository; follow with openchoreo_promote_in_repository to deploy the release to an environment. Pass project, or project and component, to narrow the scope; the default is all components. Returns the files written and any errors.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "description": "GitOps repository folder name or path, when the workspace has more than one."
+            },
+            "namespace": {
+              "type": "string",
+              "description": "OpenChoreo namespace; defaults to the only one the repository declares."
+            },
+            "project": {
+              "type": "string",
+              "description": "Only this project's components."
+            },
+            "component": {
+              "type": "string",
+              "description": "Only this component (needs project too)."
+            }
+          }
+        }
+      },
+      {
+        "name": "openchoreo_promote_in_repository",
+        "displayName": "Promote in Repository",
+        "toolReferenceName": "openchoreoPromoteInRepository",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(rocket)",
+        "tags": [
+          "openchoreo"
+        ],
+        "userDescription": "Write ReleaseBindings that promote releases to an environment in the GitOps repository with occ.",
+        "modelDescription": "In a GitOps repository open in the editor, runs `occ releasebinding generate --target-env <environment> --use-pipeline <pipeline>` in file-system mode: it creates or updates ReleaseBinding files that point each component in scope at its newest release allowed by the deployment pipeline. Nothing is committed, pushed or applied; the GitOps tool (Flux, Argo CD) applies it after the user commits and pushes. Ask before promoting to a production environment. Returns the files written and any errors.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "type": "string",
+              "description": "Environment to promote to, e.g. staging."
+            },
+            "pipeline": {
+              "type": "string",
+              "description": "Deployment pipeline; defaults to the only one the repository declares."
+            },
+            "repository": {
+              "type": "string",
+              "description": "GitOps repository folder name or path, when the workspace has more than one."
+            },
+            "namespace": {
+              "type": "string",
+              "description": "OpenChoreo namespace; defaults to the only one the repository declares."
+            },
+            "project": {
+              "type": "string",
+              "description": "Only this project's components."
+            },
+            "component": {
+              "type": "string",
+              "description": "Only this component (needs project too)."
+            }
+          },
+          "required": [
+            "environment"
+          ]
+        }
       }
     ]
   },

@@ -42,6 +42,11 @@ Summary: 0 bindings generated, 1 errors
     expect(result.summary).toBe('0 bindings generated, 1 errors');
   });
 
+  it('reads releases occ left alone', () => {
+    const result = parseGenerateOutput('Loading index...\nSkipped (unchanged): greeter-20261201-1\n\nSummary: 0 releases generated, 1 unchanged (skipped), 0 errors\n');
+    expect(result).toMatchObject({ generated: [], unchanged: ['greeter-20261201-1'], errors: [] });
+  });
+
   it('reads releasebinding output', () => {
     // releasebinding says "Created:" where componentrelease says "Generated:".
     const out = 'Created: /repo/namespaces/gitops-demo/projects/shop/components/greeter/release-bindings/greeter-development.yaml\n\nSummary: 1 bindings generated, 0 errors\n';

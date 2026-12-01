@@ -82,7 +82,7 @@ describe('ArgoCdClient', () => {
 
   it('reads Applications with kubectl when no server is set, and syncs by asking for an operation', async () => {
     settings.kubeContext = 'k3d-openchoreo';
-    const run = vi.fn(async () => JSON.stringify({ items: [app('acme')] }));
+    const run = vi.fn(async (_cmd: string, _args: string[]) => JSON.stringify({ items: [app('acme')] }));
     const client = new ArgoCdClient(secrets(), run);
     expect((await client.list())[0].name).toBe('acme');
     expect(run).toHaveBeenCalledWith('kubectl', ['--context', 'k3d-openchoreo', 'get', 'applications.argoproj.io', '--all-namespaces', '-o', 'json']);
@@ -95,7 +95,7 @@ describe('ArgoCdClient', () => {
 
   it('uses the Argo CD API with the saved token when a server is set', async () => {
     settings.server = 'https://argocd.example.com/';
-    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ items: [app('acme')] }) }));
+    const fetch = vi.fn(async (_url: string, _init?: unknown) => ({ ok: true, json: async () => ({ items: [app('acme')] }) }));
     vi.stubGlobal('fetch', fetch);
     const client = new ArgoCdClient(secrets('t0k'), vi.fn());
     const [a] = await client.list();

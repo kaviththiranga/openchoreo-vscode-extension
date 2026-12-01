@@ -368,6 +368,7 @@ export async function activate(
   registerLanguageModelTools(context, {
     validate: (text) => languageServer ? languageServer.validate(text) : Promise.reject(new Error('Language server is not running.')),
     authProvider, serverInfo,
+    gitops: { repoIndex, resolveBinary: resolveOccBinary },
   });
 
   // The portal form a type's openAPIV3Schema becomes

@@ -19,6 +19,8 @@ import { repositoryWebUrl } from '../workspace/repositoryFields';
 export interface GenerateResult {
   generated: string[];
   errors: string[];
+  /** Releases occ left alone because nothing changed since them. */
+  unchanged?: string[];
   summary?: string;
 }
 
@@ -28,7 +30,9 @@ export function parseGenerateOutput(output: string): GenerateResult {
   for (const line of output.split(/\r?\n/)) {
     // componentrelease says "Generated:", releasebinding "Created:" or "Updated:".
     const generated = /^(?:Generated|Created|Updated|Wrote):\s+(.+)$/.exec(line.trim());
+    const unchanged = /^Skipped \(unchanged\):\s+(.+)$/.exec(line.trim());
     if (generated) result.generated.push(generated[1]);
+    else if (unchanged) (result.unchanged ??= []).push(unchanged[1]);
     else if (/^Error\b/.test(line.trim())) result.errors.push(line.trim());
     else if (/^Summary:/.test(line.trim())) result.summary = line.trim().replace(/^Summary:\s*/, '');
   }
@@ -73,6 +77,77 @@ export function scopes(entries: RepoEntry[]): Scope[] {
 /** A component's project from the sample-gitops layout (projects/<project>/components/<name>/). */
 function projectOf(entry: RepoEntry): string | undefined {
   return /\/projects\/([^/]+)\/components\//.exec(entry.uri.path)?.[1];
+}
+
+/** What a chat tool asks to generate: all components, a project, or one component. */
+export interface GenerateRequest {
+  /** Folder name or path of the GitOps repository, when the workspace has more than one. */
+  repository?: string;
+  namespace?: string;
+  project?: string;
+  component?: string;
+}
+
+export interface PromoteRequest extends GenerateRequest {
+  environment: string;
+  pipeline?: string;
+}
+
+export interface GenerateOutcome {
+  root: vscode.Uri;
+  command: string;
+  result: GenerateResult;
+}
+
+/** occ scope flags for a request. */
+export function scopeArgs(req: GenerateRequest): string[] {
+  if (req.component && !req.project) throw new Error('Name the project of the component too.');
+  if (req.component) return ['--project', req.project!, '--component', req.component];
+  if (req.project) return ['--project', req.project];
+  return ['--all'];
+}
+
+/** One value from what the repository declares, or the one asked for; else an error that lists the choices. */
+export function pickOne(asked: string | undefined, found: string[], what: string): string {
+  if (asked) return asked;
+  const unique = [...new Set(found)].sort();
+  if (unique.length === 1) return unique[0];
+  throw new Error(unique.length ? `Which ${what}? The repository has: ${unique.join(', ')}.` : `No ${what} found in the repository; pass one.`);
+}
+
+/**
+ * Run occ generate in the workspace's GitOps repository without asking
+ * anything: for chat tools, which pass every choice in the request.
+ */
+export async function generateInRepository(
+  deps: { repoIndex: GitOpsRepoIndex; resolveBinary: () => string },
+  req: GenerateRequest | PromoteRequest,
+  onOutput: (chunk: string) => void = () => {},
+): Promise<GenerateOutcome> {
+  await deps.repoIndex.whenReady();
+  const roots = deps.repoIndex.repositoryFolders();
+  if (roots.length === 0) throw new Error('No GitOps repository is open in this window.');
+  const root = req.repository
+    ? roots.find((r) => r.fsPath === req.repository || r.fsPath.endsWith(`/${req.repository}`) || vscode.workspace.asRelativePath(r) === req.repository)
+    : roots.length === 1 ? roots[0] : undefined;
+  if (!root) throw new Error(`Which repository? Open GitOps repositories: ${roots.map((r) => vscode.workspace.asRelativePath(r)).join(', ')}.`);
+  const entries = deps.repoIndex.entries().filter((e) => e.uri.fsPath.startsWith(root.fsPath));
+  const scope = scopeArgs(req);
+  const namespace = pickOne(
+    req.namespace,
+    entries.filter((e) => (req.component ? e.kind === 'Component' && e.name === req.component : e.kind === 'Component' || e.kind === 'Project')).map((e) => e.namespace).filter((n): n is string => !!n),
+    'namespace',
+  );
+  let args: string[];
+  if ('environment' in req) {
+    const pipeline = pickOne(req.pipeline, entries.filter((e) => e.kind === 'DeploymentPipeline').map((e) => e.name), 'deployment pipeline');
+    args = ['releasebinding', 'generate', '--target-env', req.environment, '--use-pipeline', pipeline, ...scope];
+  } else {
+    args = ['componentrelease', 'generate', ...scope];
+  }
+  const fullArgs = [...args, '--mode', 'file-system', '--root-dir', root.fsPath];
+  const output = await runOcc(deps.resolveBinary(), fullArgs, root.fsPath, namespace, onOutput);
+  return { root, command: `occ ${args.join(' ')}`, result: parseGenerateOutput(output) };
 }
 
 export function registerGenerateCommands(
