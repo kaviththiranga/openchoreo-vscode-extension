@@ -164,6 +164,50 @@ describe('OpenChoreo extension (e2e)', () => {
       assert.ok((await titles(cel)).includes("Change to 'metadata'"));
     });
 
+    it('renames a parameter, shows CEL signatures and inlay hints with defaults', async () => {
+      const text = [
+        ...componentType, '          name: ${parameters.port}', '          other: ${oc_merge(parameters, |)}',
+        '---', 'apiVersion: openchoreo.dev/v1alpha1', 'kind: Component', 'metadata:', '  name: api', 'spec:',
+        '  componentType:', '    kind: ComponentType', '    name: deployment/local', '  parameters: {}',
+      ].join('\n');
+      const offset = text.indexOf('|');
+      const doc = await vscode.workspace.openTextDocument({ language: 'yaml', content: text.replace('|', '') });
+      await vscode.window.showTextDocument(doc);
+      const portLine = doc.getText().split('\n').findIndex((l) => l.includes('port: {type'));
+      let edit: vscode.WorkspaceEdit | undefined;
+      for (let i = 0; i < 40 && !edit?.size; i++) {
+        edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', doc.uri, new vscode.Position(portLine, 10), 'httpPort')
+          .then((e) => e, () => undefined);
+        if (!edit?.size) await new Promise((r) => setTimeout(r, 500));
+      }
+      assert.strictEqual(edit?.get(doc.uri).length, 2, 'the declaration and its CEL use');
+
+      const help = await vscode.commands.executeCommand<vscode.SignatureHelp>('vscode.executeSignatureHelpProvider', doc.uri, doc.positionAt(offset));
+      assert.match(help?.signatures[0]?.label ?? '', /^oc_merge\(/);
+      assert.strictEqual(help.activeParameter, 1);
+
+      const hints = await vscode.commands.executeCommand<vscode.InlayHint[]>('vscode.executeInlayHintProvider', doc.uri, new vscode.Range(0, 0, doc.lineCount, 0));
+      const labels = hints.map((h) => (typeof h.label === 'string' ? h.label : h.label.map((p) => p.value).join('')));
+      assert.ok(labels.includes('port: 8080'), `got: ${labels.join(' | ')}`);
+    });
+
+    it('checks OpenChoreo 1.4 fields once openchoreo.schemaVersion is 1.4', async () => {
+      const doc = await vscode.workspace.openTextDocument({ language: 'yaml', content: [
+        'apiVersion: openchoreo.dev/v1alpha1', 'kind: ReleaseBinding', 'metadata:', '  name: api-next-dev', 'spec:',
+        '  owner:', '    projectName: shop', '    componentName: api', '    releaseLine: next', '  environment: development',
+      ].join('\n') });
+      await vscode.window.showTextDocument(doc);
+      const releaseLine = (d: vscode.Diagnostic[]) => d.some((x) => x.message.includes('releaseLine'));
+      assert.ok(releaseLine(await diagnosticsFor(doc.uri, releaseLine)), 'flagged by the 1.3 schemas');
+      const config = vscode.workspace.getConfiguration('openchoreo');
+      await config.update('schemaVersion', '1.4', vscode.ConfigurationTarget.Global);
+      try {
+        assert.ok(!releaseLine(await diagnosticsFor(doc.uri, (d) => !releaseLine(d))), 'accepted by the 1.4 schemas');
+      } finally {
+        await config.update('schemaVersion', undefined, vscode.ConfigurationTarget.Global);
+      }
+    });
+
     it('completes parameters and type names from another document of the file', async () => {
       const component = (...lines: string[]) => [...componentType, '          name: x', '---', 'apiVersion: openchoreo.dev/v1alpha1', 'kind: Component', 'metadata:', '  name: api', 'spec:', ...lines].join('\n');
       const params = (await completionsIn(component('  componentType:', '    kind: ComponentType', '    name: deployment/local', '  parameters:', '    |'))).map(name);
