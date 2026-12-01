@@ -586,6 +586,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "openchoreo.previewPortalForm",
+        "title": "Preview Portal Form",
+        "category": "OpenChoreo",
+        "icon": "$(preview)"
+      },
+      {
         "command": "openchoreo.showRendered",
         "title": "Show Rendered Resources",
         "category": "OpenChoreo",
@@ -662,6 +668,11 @@
           "command": "openchoreo.validateRendering",
           "when": "openchoreo.canValidateRendering && openchoreo.languageServer == occ",
           "group": "navigation@10"
+        },
+        {
+          "command": "openchoreo.previewPortalForm",
+          "when": "openchoreo.hasPortalForm && resourceLangId == yaml",
+          "group": "navigation@20"
         },
         {
           "command": "openchoreo.compareWithCluster",
@@ -853,6 +864,11 @@
           "group": "1_actions@5"
         },
         {
+          "command": "openchoreo.previewPortalForm",
+          "when": "webviewId == openchoreo.sidebar && nodeType == 'component-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-component-type' || webviewId == openchoreo.sidebar && nodeType == 'trait' || webviewId == openchoreo.sidebar && nodeType == 'cluster-trait' || webviewId == openchoreo.sidebar && nodeType == 'workflow' || webviewId == openchoreo.sidebar && nodeType == 'cluster-workflow' || webviewId == openchoreo.sidebar && nodeType == 'resource-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-resource-type' || webviewId == openchoreo.sidebar && nodeType == 'project-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-project-type' || webviewId == openchoreo.sidebar && nodeType == 'endpoint-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-endpoint-type'",
+          "group": "2_open@5"
+        },
+        {
           "command": "openchoreo.showRendered",
           "when": "webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
           "group": "2_observe@6"
@@ -935,6 +951,10 @@
         {
           "command": "openchoreo.showRendered",
           "when": "false"
+        },
+        {
+          "command": "openchoreo.previewPortalForm",
+          "when": "openchoreo.hasPortalForm"
         },
         {
           "command": "openchoreo.compareRendered",

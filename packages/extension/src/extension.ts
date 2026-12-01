@@ -34,6 +34,7 @@ import { getOccBinaryPath } from './cli/cliPath';
 import { registerTerminalPath } from './cli/terminalPath';
 import { registerLanguageModelTools } from './ai/tools';
 import { ActivityFollower } from './notifications/activityFollower';
+import { registerFormPreview } from './editor/formPreviewPanel';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -368,6 +369,9 @@ export async function activate(
     validate: (text) => languageServer ? languageServer.validate(text) : Promise.reject(new Error('Language server is not running.')),
     authProvider, serverInfo,
   });
+
+  // The portal form a type's openAPIV3Schema becomes
+  registerFormPreview(context, (arg) => resolveNode(arg, sidebarProvider));
 
   // Troubleshoot and fix-it hand-offs from the tree and the editor to chat
   registerChatHandoffs(context, (arg) => resolveNode(arg, sidebarProvider));
