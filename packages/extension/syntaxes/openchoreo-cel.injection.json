@@ -1,0 +1,109 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "OpenChoreo CEL in YAML",
+  "scopeName": "openchoreo.cel.injection",
+  "injectionSelector": "L:source.yaml -comment",
+  "patterns": [{ "include": "#expression" }],
+  "repository": {
+    "expression": {
+      "name": "meta.embedded.expression.cel",
+      "begin": "\\$\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.cel" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.cel" } },
+      "contentName": "source.cel",
+      "patterns": [{ "include": "#cel" }]
+    },
+    "cel": {
+      "patterns": [
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#map" },
+        { "include": "#list" },
+        { "include": "#group" },
+        {
+          "name": "constant.numeric.cel",
+          "match": "\\b(?:0x[0-9a-fA-F]+|[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[uU]?\\b"
+        },
+        { "name": "constant.language.cel", "match": "\\b(?:true|false|null)\\b" },
+        { "name": "keyword.operator.word.cel", "match": "\\bin\\b" },
+        {
+          "comment": "OpenChoreo template functions",
+          "match": "\\b(oc_[A-Za-z0-9_]+)\\s*(?=\\()",
+          "captures": { "1": { "name": "support.function.openchoreo.cel" } }
+        },
+        {
+          "comment": "Namespaced extension functions: math.greatest(…), base64.encode(…)",
+          "match": "\\b(math|base64|lists|sets|optional|strings)(\\.)([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "support.class.cel" },
+            "2": { "name": "punctuation.accessor.cel" },
+            "3": { "name": "support.function.cel" }
+          }
+        },
+        {
+          "comment": "Method calls: .map(…), .toConfigFileList()",
+          "match": "(\\.\\??)\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "punctuation.accessor.cel" },
+            "2": { "name": "entity.name.function.member.cel" }
+          }
+        },
+        {
+          "comment": "Global functions: has(…), size(…)",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": { "1": { "name": "support.function.cel" } }
+        },
+        {
+          "comment": "Field selection: .name, .?name",
+          "match": "(\\.\\??)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "punctuation.accessor.cel" },
+            "2": { "name": "variable.other.property.cel" }
+          }
+        },
+        {
+          "comment": "The variables OpenChoreo templates render with",
+          "name": "variable.language.cel",
+          "match": "\\b(?:metadata|parameters|environmentConfigs|workload|configurations|dependencies|dataplane|environment|gateway|trait|resource|applied|externalRefs|workflowplane)\\b"
+        },
+        { "name": "variable.other.cel", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
+        { "name": "keyword.operator.cel", "match": "==|!=|<=|>=|&&|\\|\\||[-+*/%<>!?:]" },
+        { "name": "punctuation.separator.comma.cel", "match": "," }
+      ]
+    },
+    "map": {
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.definition.map.begin.cel" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.definition.map.end.cel" } },
+      "patterns": [{ "include": "#cel" }]
+    },
+    "list": {
+      "begin": "\\[\\??",
+      "beginCaptures": { "0": { "name": "punctuation.definition.list.begin.cel" } },
+      "end": "\\]",
+      "endCaptures": { "0": { "name": "punctuation.definition.list.end.cel" } },
+      "patterns": [{ "include": "#cel" }]
+    },
+    "group": {
+      "begin": "\\(",
+      "beginCaptures": { "0": { "name": "punctuation.parenthesis.begin.cel" } },
+      "end": "\\)",
+      "endCaptures": { "0": { "name": "punctuation.parenthesis.end.cel" } },
+      "patterns": [{ "include": "#cel" }]
+    },
+    "string-double": {
+      "name": "string.quoted.double.cel",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [{ "name": "constant.character.escape.cel", "match": "\\\\." }]
+    },
+    "string-single": {
+      "name": "string.quoted.single.cel",
+      "begin": "'(?!')",
+      "end": "'",
+      "patterns": [{ "name": "constant.character.escape.cel", "match": "\\\\." }]
+    }
+  }
+}

@@ -156,6 +156,15 @@
         }
       }
     },
+    "grammars": [
+      {
+        "scopeName": "openchoreo.cel.injection",
+        "path": "./syntaxes/openchoreo-cel.injection.json",
+        "injectTo": [
+          "source.yaml"
+        ]
+      }
+    ],
     "mcpServerDefinitionProviders": [
       {
         "id": "openchoreo",
@@ -538,7 +547,6 @@
           "group": "navigation@3"
         }
       ],
-
       "webview/context": [
         {
           "command": "openchoreo.createComponent",
@@ -877,7 +885,11 @@
         },
         "openchoreo.languageServer": {
           "type": "string",
-          "enum": ["auto", "occ", "bundled"],
+          "enum": [
+            "auto",
+            "occ",
+            "bundled"
+          ],
           "enumDescriptions": [
             "Use `occ lsp` when the installed occ has it, else the server bundled with the extension.",
             "Always use `occ lsp`. Shows an error when the installed occ does not have it.",
@@ -1044,6 +1056,8 @@
     "mocha": "^11.7.1",
     "playwright-core": "1.64.1",
     "typescript": "^5.7.0",
-    "vitest": "^2.1.0"
+    "vitest": "^2.1.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.0"
   }
 }

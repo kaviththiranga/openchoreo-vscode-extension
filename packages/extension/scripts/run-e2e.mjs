@@ -38,7 +38,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   sourcemap: true,
-  external: ['vscode', 'mocha'],
+  external: ['vscode', 'mocha', 'vscode-textmate', 'vscode-oniguruma'],
   logLevel: 'warning',
 });
 
