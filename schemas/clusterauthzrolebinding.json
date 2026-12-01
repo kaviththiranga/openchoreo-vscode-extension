@@ -115,7 +115,8 @@
                   },
                   "name": {
                     "description": "Name is the name of the role",
-                    "type": "string"
+                    "type": "string",
+                    "x-openchoreo-ref": "ClusterAuthzRole"
                   }
                 },
                 "required": [

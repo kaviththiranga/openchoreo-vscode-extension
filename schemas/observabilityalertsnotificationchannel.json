@@ -196,7 +196,8 @@
         },
         "environment": {
           "description": "Environment is the name of the openchoreo environment this notification channel belongs to",
-          "type": "string"
+          "type": "string",
+          "x-openchoreo-ref": "Environment"
         },
         "isEnvDefault": {
           "default": false,

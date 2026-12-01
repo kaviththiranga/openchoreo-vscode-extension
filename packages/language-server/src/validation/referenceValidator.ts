@@ -48,7 +48,12 @@ export function validateReferences(
       const refKind = propSchema['x-openchoreo-ref'];
       // Names arrive in the form references use, e.g. deployment/service for a component type.
       const value = String(item.value.value);
-      const kinds = refKind.split('+');
+      // A CEL expression (e.g. a Workflow externalRef named from ${parameters.x}) is resolved at run time.
+      if (value.includes('${')) continue;
+      // A `kind` next to the name (componentType: {kind, name}) narrows the kinds to check.
+      const declared = node.get('kind');
+      const all = refKind.split('+');
+      const kinds = typeof declared === 'string' && all.includes(declared) ? [declared] : all;
       const allNames = kinds.flatMap((k) => resourceNames[k] ?? []);
 
       // Only validate when every referenced kind was loaded (a missing entry

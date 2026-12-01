@@ -49,7 +49,8 @@
         "environment": {
           "description": "Environment is the name of the Environment this binding targets.",
           "minLength": 1,
-          "type": "string"
+          "type": "string",
+          "x-openchoreo-ref": "Environment"
         },
         "environmentConfigs": {
           "description": "EnvironmentConfigs provides per-environment values for the schema declared\non the inlined (Cluster)ProjectType environmentConfigs. Validated against\nthe schema on the referenced ProjectRelease by the binding controller;\nfailures surface via status.conditions."
@@ -60,7 +61,8 @@
             "projectName": {
               "description": "ProjectName is the name of the project that owns this binding.",
               "minLength": 1,
-              "type": "string"
+              "type": "string",
+              "x-openchoreo-ref": "Project"
             }
           },
           "required": [

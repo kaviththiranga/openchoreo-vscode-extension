@@ -104,10 +104,37 @@ describe('reference checks', () => {
     expect(run({ DataPlane: ['local'], Namespace: ['default'] })).toEqual([]);
   });
 
-  it('flag a reference missing from every loaded kind', () => {
+  it('flag a reference missing from the kind it names', () => {
     expect(run({ DataPlane: ['local'], ClusterDataPlane: ['other'], Namespace: ['default'] })).toContain(
-      "DataPlane or ClusterDataPlane 'shared' not found in current namespace",
+      "ClusterDataPlane 'shared' not found in current namespace",
     );
+  });
+
+  it('check only the kind next to the name', () => {
+    // A DataPlane called "shared" does not satisfy kind: ClusterDataPlane.
+    expect(run({ DataPlane: ['shared'], ClusterDataPlane: ['other'], Namespace: ['default'] })).toContain(
+      "ClusterDataPlane 'shared' not found in current namespace",
+    );
+    expect(run({ DataPlane: ['local'], ClusterDataPlane: ['shared'], Namespace: ['default'] })).toEqual([]);
+  });
+
+  it('skip names given as CEL expressions', () => {
+    const workflow = [
+      'apiVersion: openchoreo.dev/v1alpha1',
+      'kind: Workflow',
+      'metadata:',
+      '  name: build',
+      'spec:',
+      '  externalRefs:',
+      '    - id: git',
+      '      apiVersion: openchoreo.dev/v1alpha1',
+      '      kind: SecretReference',
+      '      name: ${parameters.repository.secretRef}',
+      '  runTemplate: {}',
+    ].join('\n');
+    const messages = validateDocument(workflow, schemas.Workflow!, TextDocument.create('file:///w.yaml', 'yaml', 1, workflow), { SecretReference: ['git-token'] })
+      .map((d) => d.message);
+    expect(messages.filter((m) => m.includes('not found'))).toEqual([]);
   });
 
   it('match a Component type given as workloadType/name', () => {
@@ -129,9 +156,9 @@ describe('reference checks', () => {
       }).map((d) => d.message);
     // The extension sends component types in the form references use.
     expect(check(['deployment/service', 'deployment/worker'])).toEqual([]);
-    expect(check(['deployment/worker'])).toContain("ComponentType or ClusterComponentType 'deployment/service' not found in current namespace");
+    expect(check(['deployment/worker'])).toContain("ClusterComponentType 'deployment/service' not found in current namespace");
     // Same name, other workload type: not the type the Component asks for.
-    expect(check(['cronjob/service'])).toContain("ComponentType or ClusterComponentType 'deployment/service' not found in current namespace");
+    expect(check(['cronjob/service'])).toContain("ClusterComponentType 'deployment/service' not found in current namespace");
   });
 });
 

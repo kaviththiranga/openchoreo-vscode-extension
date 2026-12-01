@@ -1,5 +1,14 @@
 {
   "$comment": "Resource references re-applied by scripts/generate-schemas.mjs as x-openchoreo-ref. Keys are dotted spec paths; [] steps into array items; A+B accepts either kind. metadata.namespace on namespaced kinds is added automatically.",
+  "AuthzRoleBinding": {
+    "spec.roleMappings[].roleRef.name": "AuthzRole+ClusterAuthzRole",
+    "spec.roleMappings[].scope.component": "Component",
+    "spec.roleMappings[].scope.project": "Project",
+    "spec.roleMappings[].scope.resource": "Resource"
+  },
+  "ClusterAuthzRoleBinding": {
+    "spec.roleMappings[].roleRef.name": "ClusterAuthzRole"
+  },
   "ClusterComponentType": {
     "spec.allowedTraits[].name": "ClusterTrait",
     "spec.allowedWorkflows[].name": "ClusterWorkflow",
@@ -9,6 +18,7 @@
     "spec.observabilityPlaneRef.name": "ClusterObservabilityPlane"
   },
   "ClusterWorkflow": {
+    "spec.externalRefs[].name": "SecretReference",
     "spec.workflowPlaneRef.name": "ClusterWorkflowPlane"
   },
   "ClusterWorkflowPlane": {
@@ -35,26 +45,49 @@
   "Environment": {
     "spec.dataPlaneRef.name": "DataPlane+ClusterDataPlane"
   },
+  "ObservabilityAlertsNotificationChannel": {
+    "spec.environment": "Environment"
+  },
   "Project": {
     "spec.deploymentPipelineRef.name": "DeploymentPipeline",
     "spec.type.name": "ProjectType+ClusterProjectType"
   },
+  "ProjectReleaseBinding": {
+    "spec.environment": "Environment",
+    "spec.owner.projectName": "Project"
+  },
   "ReleaseBinding": {
     "spec.environment": "Environment",
     "spec.owner.componentName": "Component",
-    "spec.owner.projectName": "Project"
+    "spec.owner.projectName": "Project",
+    "spec.workloadOverrides.container.env[].valueFrom.secretKeyRef.name": "SecretReference",
+    "spec.workloadOverrides.container.files[].valueFrom.secretKeyRef.name": "SecretReference"
   },
   "Resource": {
     "spec.owner.projectName": "Project",
     "spec.type.name": "ResourceType+ClusterResourceType"
   },
+  "ResourceReleaseBinding": {
+    "spec.environment": "Environment",
+    "spec.owner.projectName": "Project",
+    "spec.owner.resourceName": "Resource"
+  },
+  "SecretReference": {
+    "spec.targetPlane.name": "WorkflowPlane+ClusterWorkflowPlane+DataPlane+ClusterDataPlane"
+  },
   "Workflow": {
+    "spec.externalRefs[].name": "SecretReference",
     "spec.workflowPlaneRef.name": "WorkflowPlane+ClusterWorkflowPlane"
   },
   "WorkflowPlane": {
     "spec.observabilityPlaneRef.name": "ObservabilityPlane+ClusterObservabilityPlane"
   },
+  "WorkflowRun": {
+    "spec.workflow.name": "Workflow+ClusterWorkflow"
+  },
   "Workload": {
+    "spec.container.env[].valueFrom.secretKeyRef.name": "SecretReference",
+    "spec.container.files[].valueFrom.secretKeyRef.name": "SecretReference",
     "spec.dependencies.endpoints[].component": "Component",
     "spec.owner.componentName": "Component",
     "spec.owner.projectName": "Project"

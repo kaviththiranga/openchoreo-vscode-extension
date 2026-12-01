@@ -129,7 +129,8 @@
                               },
                               "name": {
                                 "minLength": 1,
-                                "type": "string"
+                                "type": "string",
+                                "x-openchoreo-ref": "SecretReference"
                               }
                             },
                             "required": [
@@ -181,7 +182,8 @@
                               },
                               "name": {
                                 "minLength": 1,
-                                "type": "string"
+                                "type": "string",
+                                "x-openchoreo-ref": "SecretReference"
                               }
                             },
                             "required": [

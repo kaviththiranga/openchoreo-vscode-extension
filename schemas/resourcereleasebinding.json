@@ -49,7 +49,8 @@
         "environment": {
           "description": "Environment is the name of the Environment this binding targets.",
           "minLength": 1,
-          "type": "string"
+          "type": "string",
+          "x-openchoreo-ref": "Environment"
         },
         "owner": {
           "description": "Owner identifies the resource and project this ResourceReleaseBinding belongs to.",
@@ -57,12 +58,14 @@
             "projectName": {
               "description": "ProjectName is the name of the project that owns this resource.",
               "minLength": 1,
-              "type": "string"
+              "type": "string",
+              "x-openchoreo-ref": "Project"
             },
             "resourceName": {
               "description": "ResourceName is the name of the Resource.",
               "minLength": 1,
-              "type": "string"
+              "type": "string",
+              "x-openchoreo-ref": "Resource"
             }
           },
           "required": [

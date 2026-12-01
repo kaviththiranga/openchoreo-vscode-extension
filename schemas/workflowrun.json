@@ -66,7 +66,8 @@
             "name": {
               "description": "Name references the Workflow or ClusterWorkflow CR to use for this execution.\nThe Workflow CR contains the schema definition and resource template.",
               "minLength": 1,
-              "type": "string"
+              "type": "string",
+              "x-openchoreo-ref": "Workflow+ClusterWorkflow"
             },
             "parameters": {
               "description": "Parameters contains the developer-provided values for the flexible parameter schema\ndefined in the referenced Workflow CR.\n\nThese values are validated against the Workflow's parameter schema.",

@@ -68,7 +68,8 @@
               "name": {
                 "description": "Name is the name of the referenced resource.\nSupports CEL expressions (e.g., ${parameters.repository.secretRef}).\nIf the name evaluates to empty, the reference is silently skipped.",
                 "minLength": 1,
-                "type": "string"
+                "type": "string",
+                "x-openchoreo-ref": "SecretReference"
               }
             },
             "required": [

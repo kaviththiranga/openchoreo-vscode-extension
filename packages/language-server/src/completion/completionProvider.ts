@@ -11,7 +11,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { parseDocument, isMap, isScalar, isPair, isSeq, YAMLMap, Scalar, Node } from 'yaml';
 import type { JsonSchema } from '../schemas/schemaLoader';
 import { OPENCHOREO_CRD_KINDS, type CrdKind } from '../validation/crdDetector';
-import { isInsideCelExpression, getCelCompletionItems } from './celCompletions';
+import { getCelCompletions } from './cel';
 
 /** Common OpenChoreo labels offered as key completions inside metadata.labels. */
 const COMMON_LABELS = [
@@ -41,6 +41,14 @@ const SCAFFOLD_KINDS = [
 /** Cached resource schemas from the extension (ComponentType/Trait openAPIV3Schema). */
 export type ResourceSchemaCache = Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
 
+/** Live data and the whole file, for completions that look beyond the schema. */
+export interface CompletionData {
+  resourceNames?: Record<string, string[]>;
+  resourceSchemas?: ResourceSchemaCache;
+  /** The whole file, when `document` is one of its YAML documents. */
+  file?: TextDocument;
+}
+
 export function getCompletionItems(
   document: TextDocument,
   position: Position,
@@ -48,16 +56,16 @@ export function getCompletionItems(
   resourceNames: Record<string, string[]> = {},
   crdKind?: string,
   resourceSchemas: ResourceSchemaCache = {},
+  data: CompletionData = {},
 ): CompletionItem[] {
+  void data;
   const text = document.getText();
   const lines = text.split('\n');
   const currentLine = lines[position.line] ?? '';
 
-  // CEL expression completions — detect if cursor is inside ${...}
-  const celDetected = isInsideCelExpression(currentLine, position.character);
-  if (celDetected) {
-    return getCelCompletionItems(currentLine, position.character, crdKind ?? '', position.line, text);
-  }
+  // Inside a ${...} CEL expression (which may span lines).
+  const cel = getCelCompletions(document, document.offsetAt(position), crdKind);
+  if (cel) return cel;
 
   // Empty document → offer CRD scaffold completions
   if (text.trim() === '' || (lines.length <= 2 && text.trim().length < 5)) {

@@ -120,7 +120,8 @@
                   },
                   "name": {
                     "description": "Name is the name of the role",
-                    "type": "string"
+                    "type": "string",
+                    "x-openchoreo-ref": "AuthzRole+ClusterAuthzRole"
                   }
                 },
                 "required": [
@@ -135,15 +136,18 @@
                 "properties": {
                   "component": {
                     "description": "Component scopes to a specific component (optional)",
-                    "type": "string"
+                    "type": "string",
+                    "x-openchoreo-ref": "Component"
                   },
                   "project": {
                     "description": "Project scopes to a specific project (optional)",
-                    "type": "string"
+                    "type": "string",
+                    "x-openchoreo-ref": "Project"
                   },
                   "resource": {
                     "description": "Resource scopes to a specific resource (optional)",
-                    "type": "string"
+                    "type": "string",
+                    "x-openchoreo-ref": "Resource"
                   }
                 },
                 "type": "object",
