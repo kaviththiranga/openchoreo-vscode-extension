@@ -177,10 +177,10 @@ export class ActivityFollower implements vscode.Disposable {
       if (result.outcome === 'succeeded') {
         const release = target.releaseName ? ` (${target.releaseName})` : '';
         status.finish(`$(check) ${subject}: deployed${where}`);
-        const LOGS = 'View Runtime Logs';
+        const LOGS = 'Follow Logs';
         const RESOURCES = 'Show Resources';
         const choice = await vscode.window.showInformationMessage(`${subject} is deployed${where}${release}.`, LOGS, RESOURCES);
-        if (choice === LOGS) void vscode.commands.executeCommand('openchoreo.viewRuntimeLogs', node);
+        if (choice === LOGS) void vscode.commands.executeCommand('openchoreo.followRuntimeLogs', node);
         if (choice === RESOURCES) void vscode.commands.executeCommand('openchoreo.showRendered', node);
         return;
       }

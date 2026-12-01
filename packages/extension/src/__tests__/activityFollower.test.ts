@@ -96,7 +96,7 @@ describe('ActivityFollower', () => {
     expect(items[0].text).toBe('$(sync~spin) api: deploying to staging (ResourcesProgressing)');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(GET).toHaveBeenCalledTimes(2);
-    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('api is deployed to staging (api-2).', 'View Runtime Logs', 'Show Resources');
+    expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('api is deployed to staging (api-2).', 'Follow Logs', 'Show Resources');
   });
 
   it('says why a deployment is stuck', async () => {

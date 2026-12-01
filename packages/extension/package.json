@@ -508,6 +508,18 @@
         "icon": "$(output)"
       },
       {
+        "command": "openchoreo.followRuntimeLogs",
+        "title": "Follow Runtime Logs",
+        "category": "OpenChoreo",
+        "icon": "$(play)"
+      },
+      {
+        "command": "openchoreo.stopFollowingLogs",
+        "title": "Stop Following Runtime Logs",
+        "category": "OpenChoreo",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "openchoreo.runScheduledTaskNow",
         "title": "Run Now (Scheduled Task)",
         "category": "OpenChoreo",
@@ -792,6 +804,11 @@
         },
         {
           "command": "openchoreo.viewRuntimeLogs",
+          "when": "webviewId == openchoreo.sidebar && nodeType == component || webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
+          "group": "2_observe"
+        },
+        {
+          "command": "openchoreo.followRuntimeLogs",
           "when": "webviewId == openchoreo.sidebar && nodeType == component || webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
           "group": "2_observe"
         },

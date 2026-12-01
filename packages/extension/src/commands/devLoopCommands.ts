@@ -17,6 +17,7 @@ import type { ResourceNodeData } from '../treeView/types';
 import { log } from '../logging/logger';
 import { occTerminalEnv } from '../cli/cliPath';
 import { terminalBinary } from '../cli/terminalPath';
+import { RuntimeLogTail } from '../devloop/runtimeLogTail';
 
 type Client = NonNullable<Awaited<ReturnType<ApiClientManager['getClient']>>>;
 
@@ -102,76 +103,73 @@ export function registerDevLoopCommands(context: vscode.ExtensionContext, deps: 
     runInTerminal(`occ remote (${environment})`, deps.resolveBinary(), args, cwd);
   });
 
-  register('openchoreo.viewRuntimeLogs', async (arg) => {
+  const tails = new Map<string, RuntimeLogTail>();
+  context.subscriptions.push({ dispose: () => [...tails.values()].forEach((t) => t.dispose()) });
+
+  register('openchoreo.stopFollowingLogs', async (key) => {
+    const keys = typeof key === 'string' ? [key] : [...tails.keys()];
+    if (keys.length > 1 && typeof key !== 'string') {
+      const picked = await vscode.window.showQuickPick(['All', ...keys], { placeHolder: 'Stop following which logs?' });
+      if (!picked) return;
+      if (picked !== 'All') keys.splice(0, keys.length, picked);
+    }
+    for (const k of keys) tails.get(k)?.dispose();
+  });
+
+  register('openchoreo.viewRuntimeLogs', async (arg, mode) => {
     const target = await resolveTarget(deps, arg);
     if (!target) return;
 
-    const range = await vscode.window.showQuickPick(
-      [
-        { label: 'Last 15 minutes', minutes: 15 },
-        { label: 'Last hour', minutes: 60 },
-        { label: 'Last 6 hours', minutes: 360 },
-        { label: 'Last 24 hours', minutes: 1440 },
-      ],
-      { placeHolder: `Runtime logs for ${target.component} in ${target.environment}`, ignoreFocusOut: true },
-    );
+    const range = mode === 'follow'
+      ? { label: 'Follow', minutes: 0, follow: true }
+      : await vscode.window.showQuickPick(
+        [
+          { label: '$(play) Follow live', description: 'New lines as they arrive, until you stop', minutes: 0, follow: true },
+          { label: 'Last 15 minutes', minutes: 15, follow: false },
+          { label: 'Last hour', minutes: 60, follow: false },
+          { label: 'Last 6 hours', minutes: 360, follow: false },
+          { label: 'Last 24 hours', minutes: 1440, follow: false },
+        ],
+        { placeHolder: `Runtime logs for ${target.component} in ${target.environment}`, ignoreFocusOut: true },
+      );
     if (!range) return;
-    const searchPhrase = await vscode.window.showInputBox({
+    const searchPhrase = mode === 'follow' ? '' : await vscode.window.showInputBox({
       prompt: 'Filter by text (optional)',
       placeHolder: 'e.g. timeout',
       ignoreFocusOut: true,
     });
     if (searchPhrase === undefined) return;
 
-    const session = deps.authProvider.getSession();
-    if (!session) throw new Error('Not connected to OpenChoreo. Run "occ login" first.');
-    const token = session.securityEnabled ? await deps.authProvider.getToken() : undefined;
+    const query = await observerQuery(deps, target, searchPhrase);
+    const channel = `OpenChoreo Logs: ${target.component} (${target.environment})`;
 
-    const { observerUrl } = await new ObservabilityUrlResolver({
-      baseUrl: session.controlPlaneUrl,
-    }).resolveForEnvironment(target.namespace, target.environment, token);
-    if (!observerUrl) {
-      throw new Error(
-        `Environment "${target.environment}" has no observability plane with an observer URL.`,
+    if (range.follow) {
+      const key = `${target.namespace}/${target.component}/${target.environment}`;
+      tails.get(key)?.dispose();
+      const tail = new RuntimeLogTail(
+        key,
+        `${target.component} (${target.environment})`,
+        deps.logOutputService.open(channel),
+        async (start, end) => (await query(start, end)).entries,
+        () => tails.get(key) === tail && tails.delete(key),
       );
+      tails.set(key, tail);
+      await tail.start();
+      return;
     }
 
     const end = new Date();
     const start = new Date(end.getTime() - range.minutes * 60_000);
-    const observer = createObservabilityClientWithUrl(observerUrl, token);
-    const { data, error } = await observer.POST('/api/v1/logs/query', {
-      body: {
-        startTime: start.toISOString(),
-        endTime: end.toISOString(),
-        limit: 1000,
-        sortOrder: 'asc',
-        searchScope: {
-          namespace: target.namespace,
-          project: target.project,
-          component: target.component,
-          environment: target.environment,
-        },
-        ...(searchPhrase ? { searchPhrase } : {}),
-      },
-    });
-    if (error) throw new Error(`Log query failed: ${JSON.stringify(error)}`);
-
-    const entries = (data?.logs ?? []).map((e) => {
-      const entry = e as { timestamp?: string; log?: string; level?: string; metadata?: { podName?: string } };
-      const pod = entry.metadata?.podName ? `${entry.metadata.podName} ` : '';
-      const level = entry.level ? `${entry.level} ` : '';
-      return { timestamp: entry.timestamp, log: `${pod}${level}${entry.log ?? ''}` };
-    });
-    const channel = `OpenChoreo Logs: ${target.component} (${target.environment})`;
+    const { entries, total } = await query(start, end);
     deps.logOutputService.showLogs(channel, entries);
     if (entries.length === 0) {
       vscode.window.showInformationMessage(`No logs for ${target.component} in ${target.environment} in that window.`);
       return;
     }
-    const truncated = (data?.total ?? 0) > entries.length;
+    const truncated = total > entries.length;
     const choice = await vscode.window.showInformationMessage(
       truncated
-        ? `Showing the first ${entries.length} of ${data?.total} matching lines.`
+        ? `Showing the first ${entries.length} of ${total} matching lines.`
         : `Showing ${entries.length} log lines.`,
       ...(aiFeaturesEnabled() ? ['Summarize with Copilot'] : []),
     );
@@ -188,6 +186,9 @@ export function registerDevLoopCommands(context: vscode.ExtensionContext, deps: 
       );
     }
   });
+
+  register('openchoreo.followRuntimeLogs', (arg) =>
+    Promise.resolve(vscode.commands.executeCommand('openchoreo.viewRuntimeLogs', arg, 'follow')).then(() => undefined));
 
   register('openchoreo.runScheduledTaskNow', async (arg) => {
     if (!requireServer(deps, 1, 3, 'Run Now')) return;
@@ -212,6 +213,55 @@ export function registerDevLoopCommands(context: vscode.ExtensionContext, deps: 
       `Started job ${body.jobName ?? '(unnamed)'} for ${node.component ?? node.resourceName}.`,
     );
   });
+}
+
+/** A log query for the component in the environment, against the observer of its observability plane. */
+async function observerQuery(
+  deps: DevLoopDeps,
+  target: Target,
+  searchPhrase: string,
+): Promise<(start: Date, end: Date) => Promise<{ entries: Array<{ timestamp?: string; log: string }>; total: number }>> {
+  const session = deps.authProvider.getSession();
+  if (!session) throw new Error('Not connected to OpenChoreo. Run "occ login" first.');
+  const token = session.securityEnabled ? await deps.authProvider.getToken() : undefined;
+
+  const { observerUrl } = await new ObservabilityUrlResolver({
+    baseUrl: session.controlPlaneUrl,
+  }).resolveForEnvironment(target.namespace, target.environment, token);
+  if (!observerUrl) {
+    throw new Error(
+      `Environment "${target.environment}" has no observability plane with an observer URL.`,
+    );
+  }
+
+  return async (start, end) => {
+    // A token read again each time: following logs can outlive the one we started with.
+    const current = session.securityEnabled ? await deps.authProvider.getToken() : undefined;
+    const observer = createObservabilityClientWithUrl(observerUrl, current);
+    const { data, error } = await observer.POST('/api/v1/logs/query', {
+      body: {
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        limit: 1000,
+        sortOrder: 'asc',
+        searchScope: {
+          namespace: target.namespace,
+          project: target.project,
+          component: target.component,
+          environment: target.environment,
+        },
+        ...(searchPhrase ? { searchPhrase } : {}),
+      },
+    });
+    if (error) throw new Error(`Log query failed: ${JSON.stringify(error)}`);
+    const entries = (data?.logs ?? []).map((e) => {
+      const entry = e as { timestamp?: string; log?: string; level?: string; metadata?: { podName?: string } };
+      const pod = entry.metadata?.podName ? `${entry.metadata.podName} ` : '';
+      const level = entry.level ? `${entry.level} ` : '';
+      return { timestamp: entry.timestamp, log: `${pod}${level}${entry.log ?? ''}` };
+    });
+    return { entries, total: data?.total ?? entries.length };
+  };
 }
 
 export function requireServer(deps: DevLoopDeps, major: number, minor: number, feature: string): boolean {

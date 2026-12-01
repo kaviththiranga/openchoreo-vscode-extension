@@ -57,6 +57,14 @@ export class LogOutputService implements vscode.Disposable {
     ch.show(true);
   }
 
+  /** A cleared, visible channel to write to line by line (e.g. logs followed live). */
+  open(channelName: string): vscode.OutputChannel {
+    const ch = this.getOrCreate(channelName);
+    ch.clear();
+    ch.show(true);
+    return ch;
+  }
+
   /** Append text to a channel without clearing it (e.g. a summary streamed after the logs). */
   append(channelName: string, text: string): void {
     this.getOrCreate(channelName).append(text);
