@@ -120,7 +120,7 @@ function field(key: string, raw: Schema, required: boolean, root: Schema, warnin
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
   const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
   f.description = str(ui['ui:help']) ?? str(schema.description);
-  if (schema.default !== undefined) f.default = schema.default;
+  if (schema.default !== undefined && schema.default !== null) f.default = schema.default;
   if (Array.isArray(schema.enum)) f.enum = schema.enum;
   f.widget = str(ui['ui:widget']) ?? (f.enum ? 'select' : type === 'boolean' ? 'checkbox' : schema.format === 'password' ? 'password' : undefined);
   f.picker = str(ui['ui:field']);
@@ -259,11 +259,11 @@ export function renderField(f: Field, value: unknown = f.default): string {
         const blank = f.required && value !== undefined ? '' : '<option value=""></option>';
         input = `<select id="${id}-in" ${constraints(f)}>${blank}${f.enum.map((o) => `<option value="${esc(JSON.stringify(o))}"${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
       } else if (f.widget === 'textarea') {
-        input = `<textarea id="${id}-in" rows="4" ${constraints(f)}>${value === undefined ? '' : esc(value)}</textarea>`;
+        input = `<textarea id="${id}-in" rows="4" ${constraints(f)}>${value === undefined || value === null ? '' : esc(value)}</textarea>`;
       } else {
         const type = f.type === 'number' || f.type === 'integer' ? 'number' : f.widget === 'password' ? 'password' : 'text';
         const step = f.type === 'integer' ? ' step="1"' : f.type === 'number' ? ' step="any"' : '';
-        const v = value === undefined || (typeof value === 'object' && value !== null) ? '' : esc(value);
+        const v = value === undefined || value === null || typeof value === 'object' ? '' : esc(value);
         input = `<input type="${type}"${step} id="${id}-in" value="${v}" ${constraints(f)}>`;
       }
       return `<div class="field scalar" ${common}>${f.key ? label(f, `${id}-in`) : ''}${input}${f.key ? help(f) : ''}</div>`;

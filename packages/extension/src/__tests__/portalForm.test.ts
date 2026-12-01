@@ -86,6 +86,12 @@ describe('form HTML', () => {
     expect(renderForm(formModel({ ...schema, 'x-openchoreo-form-layout': 'tabs' }))).toContain('<button class="tab active" data-tab="0">General</button>');
   });
 
+  it('shows a half-typed empty default as an empty field', () => {
+    const model = formModel({ type: 'object', properties: { path: { type: 'string', default: null } } });
+    expect(model.fields[0].default).toBeUndefined();
+    expect(renderForm(model)).toMatch(/<input type="text" id="f\d+-in" value="" >/);
+  });
+
   it('escapes what the schema says', () => {
     const out = renderForm(formModel({ type: 'object', properties: { x: { type: 'string', description: '<script>alert(1)</script>' } } }));
     expect(out).not.toContain('<script>');

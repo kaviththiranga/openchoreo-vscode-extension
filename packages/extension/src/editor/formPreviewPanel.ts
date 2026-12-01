@@ -241,8 +241,35 @@ const SCRIPT = `
     if (input.type === 'checkbox') return input.checked;
     if (input.value === '') return undefined;
     if (input.tagName === 'SELECT') { try { return JSON.parse(input.value); } catch { return input.value; } }
-    if (type === 'number' || type === 'integer') return Number(input.value);
+    if (type === 'number' || type === 'integer') return Number.isFinite(Number(input.value)) ? Number(input.value) : undefined;
     return input.value;
+  }
+
+  /** Put values back into a field: after a schema edit re-renders the form, what was typed stays. */
+  function fill(el, v) {
+    if (v === undefined || v === null || !el) return;
+    const type = el.dataset.type;
+    if (type === 'object') {
+      for (const c of own(el, '.field')) fill(c, v && v[c.dataset.key]);
+      return;
+    }
+    if (type === 'array' || type === 'map') {
+      const entries = type === 'array' ? (Array.isArray(v) ? v.map((x) => ['', x]) : []) : (v && typeof v === 'object' ? Object.entries(v) : []);
+      const items = el.querySelector(':scope > .items');
+      items.replaceChildren();
+      for (const [k, x] of entries) {
+        items.appendChild(el.querySelector(':scope > template').content.cloneNode(true));
+        const row = items.lastElementChild;
+        if (type === 'map') row.querySelector(':scope > .map-key').value = k;
+        fill(row.querySelector(':scope > .field'), x);
+      }
+      return;
+    }
+    const input = ownInput(el);
+    if (!input) return;
+    if (input.type === 'checkbox') input.checked = v === true;
+    else if (input.tagName === 'SELECT') input.value = JSON.stringify(v);
+    else input.value = String(v);
   }
 
   function yaml(v, indent) {
@@ -260,6 +287,7 @@ const SCRIPT = `
     if (!section || !pre) return;
     const out = {};
     for (const f of own(section, '.field')) { const v = value(f); if (v !== undefined) out[f.dataset.key] = v; }
+    typed[section.dataset.name] = out;
     let problems = 0;
     for (const f of section.querySelectorAll('.field.scalar')) {
       const input = ownInput(f);
@@ -271,11 +299,22 @@ const SCRIPT = `
     const name = section.dataset.name;
     pre.textContent = Object.keys(out).length ? name + ':\\n' + yaml(out, 1) : name + ': {}';
     document.getElementById('problems').textContent = problems ? problems + (problems === 1 ? ' field needs' : ' fields need') + ' a valid value' : '';
-    vscode.setState({ section: section.dataset.section });
+    vscode.setState({ section: section.dataset.section, typed, touched });
+  }
+
+  /** Remember which top-level fields the person changed: only those come back after a schema edit. */
+  function touch(target) {
+    const section = target.closest('.section');
+    let field = target.closest('.field');
+    if (!section || !field) return;
+    while (field.parentElement.closest('.field, .section') !== section) field = field.parentElement.closest('.field');
+    const keys = touched[section.dataset.name] || (touched[section.dataset.name] = []);
+    if (!keys.includes(field.dataset.key)) keys.push(field.dataset.key);
   }
 
   document.addEventListener('click', (e) => {
     const t = e.target;
+    if (t.classList.contains('add') || t.classList.contains('remove')) touch(t);
     if (t.classList.contains('add')) {
       const field = t.closest('.field');
       field.querySelector(':scope > .items').appendChild(field.querySelector(':scope > template').content.cloneNode(true));
@@ -291,10 +330,17 @@ const SCRIPT = `
     } else return;
     update();
   });
-  document.addEventListener('input', update);
-  document.addEventListener('change', update);
+  document.addEventListener('input', (e) => { touch(e.target); update(); });
+  document.addEventListener('change', (e) => { touch(e.target); update(); });
 
   const state = vscode.getState();
+  const typed = (state && state.typed) || {};
+  const touched = (state && state.touched) || {};
+  for (const section of document.querySelectorAll('.section')) {
+    const values = typed[section.dataset.name] || {};
+    const keys = touched[section.dataset.name] || [];
+    for (const f of own(section, '.field')) if (keys.includes(f.dataset.key)) fill(f, values[f.dataset.key]);
+  }
   const tab = state && document.querySelector('.section-tab[data-section="' + state.section + '"]');
   if (tab) tab.click(); else update();
 })();

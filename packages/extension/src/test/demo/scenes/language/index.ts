@@ -11,13 +11,14 @@ import { hoverAndOutline } from './hoverAndOutline';
 import { liveValidation } from './liveValidation';
 import { openchoreo14Yaml } from './openchoreo14Yaml';
 import { parameterCompletions } from './parameterCompletions';
+import { portalFormPreview } from './portalFormPreview';
 import { smartCompletions } from './smartCompletions';
 
 /**
  * Completions, validation, hover and outline in OpenChoreo YAML, with the
  * bundled language server. Workspaces: demo/seed/workspaces-language.sh.
  * url-shortener: smart-completions, parameter-completions, hover-and-outline, live-validation.
- * platform-config: cel-completions, cel-typed-members, editor-assists, editor-refactors, openchoreo-14-yaml, bootstrap-snippets.
+ * platform-config: cel-completions, cel-typed-members, editor-assists, editor-refactors, openchoreo-14-yaml, portal-form-preview, bootstrap-snippets.
  */
 export const languageScenes: Scene[] = [
   smartCompletions,
@@ -30,5 +31,6 @@ export const languageScenes: Scene[] = [
   editorAssists,
   editorRefactors,
   openchoreo14Yaml,
+  portalFormPreview,
   bootstrapSnippets,
 ];
