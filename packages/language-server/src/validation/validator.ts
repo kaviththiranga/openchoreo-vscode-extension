@@ -23,6 +23,7 @@ import type { JsonSchema } from '../schemas/schemaLoader';
 import { validateReferences } from './referenceValidator';
 import { containsCelExpression, validateCelExpressions } from './celValidator';
 import { checkCelExpressions, closest } from './celChecker';
+import { checkConditions } from '../completion/authzConditions';
 
 /** K8s envelope fields that are always allowed at root level. */
 const K8S_ENVELOPE_KEYS = new Set(['apiVersion', 'kind', 'metadata', 'status']);
@@ -94,7 +95,9 @@ export function validateDocument(
 
   // CEL in templates, checked against the variables and types the kind renders with.
   const kind = (schema as { 'x-openchoreo-kind'?: string })['x-openchoreo-kind'];
-  diagnostics.push(...checkCelExpressions(TextDocument.create(textDocument.uri, 'yaml', 1, text), kind));
+  const isolated = TextDocument.create(textDocument.uri, 'yaml', 1, text);
+  diagnostics.push(...checkCelExpressions(isolated, kind));
+  diagnostics.push(...checkConditions(isolated, kind, resourceNames.AuthzAction));
   return diagnostics;
 }
 

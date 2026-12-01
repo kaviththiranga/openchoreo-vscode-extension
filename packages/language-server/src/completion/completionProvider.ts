@@ -12,6 +12,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import type { JsonSchema, CrdSchemaMap } from '../schemas/schemaLoader';
 import { OPENCHOREO_CRD_KINDS } from '../validation/crdDetector';
 import { getCelCompletions } from './cel';
+import { BINDING_KINDS, conditionCompletions, EXPRESSION_PATH } from './authzConditions';
 import { dynamicContext, type CompletionData, type Context, type ResourceSchemaCache } from './context';
 import { readCursor, type Cursor } from './cursor';
 import { nodeAt, normalize, type Node, type Schema } from './schemaWalk';
@@ -81,6 +82,14 @@ export function getCompletionItems(
     // At the level of a list: start a new item.
     if (n.type === 'array' && n.items) return keyItems(normalize({ ...node, schema: n.items }), [], edit, '- ', ctx);
     return keyItems(node, cursor.siblings.map((s) => s.key), edit, '', ctx, cursor.path.length === 0);
+  }
+
+  // A role binding condition: its whole value is CEL over the actions' attributes.
+  if (cursor.mode === 'value' && BINDING_KINDS.includes(ctx.kind) && EXPRESSION_PATH.test(cursor.path.join('.'))) {
+    const condition = ctx.dynamic.itemAt(cursor.path.slice(0, -1));
+    const actions = Array.isArray(condition?.actions) ? condition.actions.filter((a): a is string => typeof a === 'string') : [];
+    return conditionCompletions(cursor.prefix, actions, ctx.names, (from, newText) =>
+      TextEdit.replace({ start: Position.create(position.line, cursor.start + from), end: position }, newText));
   }
 
   const node = nodeAt(root, cursor.path, ctx.dynamic);
