@@ -393,27 +393,44 @@ Real-time diagnostics as you type, against JSON Schemas generated from the OpenC
 - **Number constraints** — warnings for `minimum`/`maximum` violations
 - **Array validation** — validates items against the items schema, checks `minItems`/`maxItems`
 
-### CEL Expression Validation
+### CEL Expression Highlighting and Checks
 
-Inside `${...}` expressions:
+`${...}` expressions in OpenChoreo YAML are coloured as code: variables, fields, functions, methods, strings and numbers. Inside them:
 
-- **Unclosed expressions** — error for missing closing `}`
-- **Empty expressions** — warning for `${}`
-- **Unknown variables** — warning when the first identifier isn't a known context variable (ComponentType and Trait templates only — other kinds, such as alert notification channels, template with their own variables)
-- **Type skip** — CEL expressions correctly skip type validation (dynamic values are validated at render time, not edit time)
+- **Unclosed or empty expressions**: an error for a missing `}`, a warning for `${}`
+- **Unknown names**, checked against the variables and types the template renders with (the same model as completions, from OpenChoreo v1.3.3): unknown variables, fields of OpenChoreo's types (`metadata.componentNme`), parameters missing from the template's own `openAPIV3Schema`, unknown helpers (`configurations.toVolume()`) and functions. `forEach` and lambda variables are known, and `trait`, `resource` and `applied` only where they exist. Each warning names the closest match, with a Quick Fix. Open maps (`metadata.labels`, schemas with `additionalProperties`) are not checked
+- **Role binding conditions** (`roleMappings[].conditions[].expression`): a warning for a `resource.*` attribute the condition's actions don't support
 
 ### Cross-Resource Reference Validation
 
-Fields referencing other resources show **warnings** if the referenced resource doesn't exist in the current namespace. Supports merged references (e.g., `ComponentType+ClusterComponentType` — checks both). A reference is only checked when every kind it may point to could be listed, so missing permissions (e.g. no access to cluster-scoped resources) never produce false warnings.
+Fields referencing other resources show **warnings** if the referenced resource doesn't exist in the current namespace, naming the closest existing name. A `kind` next to the name narrows the check to that kind; names given as `${…}` are not checked. A reference is only checked when every kind it may point to could be listed, so missing permissions (e.g. no access to cluster-scoped resources) never produce false warnings.
+
+### Quick Fixes
+
+Press `Ctrl+.` (`Cmd+.`) on an OpenChoreo problem:
+
+- **Change to …**: the closest valid name for an unknown property, an invalid enum value, a missing reference or an unknown CEL name
+- **Remove** an unknown property, or **Add** a missing required one at the right indentation
+- **Create `<Kind>` '…'**: opens a new resource of the referenced kind with that name, ready to save
 
 ### Hover Documentation
 
-Hover over any YAML key to see:
+- **Keys**: type, whether required, description, constraints, default, allowed values and what a reference points to, also in list items, maps and sections whose schema comes from another resource (with where it came from, e.g. *From ClusterComponentType service*)
+- **Reference values**: the kind, whether it exists, and for types their parameters with defaults
+- **Enum values**: the other allowed values
+- **CEL**: variables, fields, helpers and functions with their types and documentation
+- **Kubernetes fields** inside templates, from the Kubernetes and CRD schemas
 
-- Field type and description from the schema
-- Constraints (minLength, maxLength, pattern, minimum, maximum)
-- Default value
-- Allowed enum values
+### Go to Definition
+
+- In CEL: a lambda variable to where it's declared, a `forEach` variable to its `var`, `parameters.x` and `environmentConfigs.x` to the property in the template's schema, `externalRefs['id']` and `applied['id']` to the entry with that id
+- `$ref: "#/$defs/X"` to the `$defs` entry
+- A Component's parameters to the schema of its type, trait or workflow when it's in the same file
+- References between resources (to the file that declares them, or the resource on the cluster), as described under [GitOps](#gitops)
+
+### Kubernetes Resources in Templates
+
+Inside `template:` (ComponentTypes, Traits' `creates`, ResourceTypes, ProjectTypes) and Workflows' `runTemplate`, completions and hovers follow the Kubernetes schema of the template's `apiVersion` and `kind`, and offer the known kinds before one is set: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, ServiceAccount, Namespace, PersistentVolumeClaim, HorizontalPodAutoscaler, PodDisruptionBudget, NetworkPolicy, Ingress, and the CRDs OpenChoreo installs: ExternalSecret and Password (External Secrets), HTTPRoute and GRPCRoute (Gateway API), and Argo Workflow. A resource's `status` is never offered.
 
 ### Document Symbols
 

@@ -79,6 +79,24 @@ cd packages/extension
 node scripts/generate-schemas.mjs --openchoreo <path-to-openchoreo-checkout> --ref v1.3.3
 ```
 
+### Regenerating the language server's models
+
+Two more generated files, never hand-edited:
+
+- **CEL model** (`packages/language-server/src/completion/celModel.generated.json`): the variables, types, helper macros and `oc_*` functions templates see, read from OpenChoreo's Go sources. Use the same tag as the CRD schemas:
+
+  ```sh
+  cd packages/language-server
+  node scripts/generate-cel-model.mjs --openchoreo ~/git/openchoreo --ref v1.3.3
+  ```
+
+- **Kubernetes schemas** (`packages/language-server/src/completion/k8sSchemas.generated.json`): the resources templates render, for completions inside `template:`. Generate them from the OpenAPI document of a cluster with OpenChoreo installed, so its CRDs (External Secrets, Gateway API, Argo Workflows) are included:
+
+  ```sh
+  kubectl get --raw /openapi/v2 > /tmp/openapi.json
+  node scripts/generate-k8s-schemas.mjs --openapi /tmp/openapi.json
+  ```
+
 ### Running in Development
 
 1. Open this repo in VSCode

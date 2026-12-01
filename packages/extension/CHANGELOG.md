@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **CEL highlighting**: `${…}` expressions are coloured as code in OpenChoreo YAML
+- **CEL checks**: unknown variables, fields, helpers and functions, against the template's types; `forEach` and lambda variables are known. No warnings on the 2,800 expressions in OpenChoreo's samples
+- **Quick Fixes**: the closest name for unknown properties, enum values, references and CEL names; remove an unknown property; add a missing required one; create a missing referenced resource
+- **Hover** rebuilt on the completion engine: keys in list items, maps and parameters from other resources (with their source), reference values (whether they exist, a type's parameters), CEL names, Kubernetes fields
+- **Go to Definition** for CEL lambda and `forEach` variables, `parameters.x`, `externalRefs` / `applied` ids, `$ref`s, and a Component's parameters into a same-file type
+- **Kubernetes resources in templates**: completions and hovers for Deployments, Services, ExternalSecrets, HTTPRoutes, Argo Workflows and more, from the template's `apiVersion` and `kind`
+- **Role binding conditions**: complete `resource` and the attributes the condition's actions support, and the names they compare against; warn on attributes the actions don't support
+- Fix: `forEach` variables were reported as unknown CEL variables
+
 ## 0.5.0 — 2026-12-01
 
 For OpenChoreo 1.3.x, like 0.4.0. Completions in the bundled language server, much deeper.
