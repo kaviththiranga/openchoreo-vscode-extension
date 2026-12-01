@@ -77,7 +77,12 @@ references are kept in `schemas/refs.json` and re-applied on every run:
 ```bash
 cd packages/extension
 node scripts/generate-schemas.mjs --openchoreo <path-to-openchoreo-checkout> --ref v1.3.3
+node scripts/generate-schemas.mjs --openchoreo <path-to-openchoreo-checkout> --ref v1.4.0-m.3 --out 1.4
 ```
+
+`schemas/` holds the latest GA release; each later minor version gets its own folder
+(`schemas/1.4/`), which the bundled server picks from the connected control plane's version
+or `openchoreo.schemaVersion`. A `refs.json` key ending in `@1.4` applies from that version on.
 
 ### Regenerating the language server's models
 
@@ -88,7 +93,10 @@ Two more generated files, never hand-edited:
   ```sh
   cd packages/language-server
   node scripts/generate-cel-model.mjs --openchoreo ~/git/openchoreo --ref v1.3.3
+  node scripts/generate-cel-model.mjs --openchoreo ~/git/openchoreo --ref v1.4.0-m.3 --out celModel.1.4.generated.json
   ```
+
+  Add a new version to `VERSIONS` in `packages/language-server/src/openchoreoVersion.ts` and to the models in `completion/cel/types.ts`.
 
 - **Kubernetes schemas** (`packages/language-server/src/completion/k8sSchemas.generated.json`): the resources templates render, for completions inside `template:`. Generate them from the OpenAPI document of a cluster with OpenChoreo installed, so its CRDs (External Secrets, Gateway API, Argo Workflows) are included:
 

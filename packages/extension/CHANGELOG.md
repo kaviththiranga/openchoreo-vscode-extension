@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-01
+
+For OpenChoreo 1.3.x, and now for 1.4 too: release lines, endpoints and the 1.4 schemas. The editor gets checks, Quick Fixes, rename, signature help, inlay hints and CodeLens.
+
+### OpenChoreo 1.4
+
+- **1.4 schemas and CEL model** (from v1.4.0-m.3) next to the 1.3 ones: the bundled server follows the connected control plane's version, or `openchoreo.schemaVersion` (`auto`, `1.3`, `1.4`). No more "Unknown property" warnings on 1.4 fields when connected to 1.4
+- **Release lines**: a component's bindings group by line; Promote, Deploy, Roll Back and Deploy to Environment stay within the line; releases show their line; **New Release Line…** on a component
+- **Endpoints** under projects, with their traffic split and the URL of each environment (**Open URL**); **Endpoint Types** and **Cluster Endpoint Types** in the infrastructure views
+- Completions for release lines, endpoint types, backends and their workload endpoints, endpoint releases, and the parameters of ReleaseLines and Endpoints; EndpointType templates get their own CEL context (`backends`, `visibility`, `gateway`)
+
+### Editor
 
 - **CEL highlighting**: `${…}` expressions are coloured as code in OpenChoreo YAML
 - **CEL checks**: unknown variables, fields, helpers and functions, against the template's types; `forEach` and lambda variables are known. No warnings on the 2,800 expressions in OpenChoreo's samples
@@ -9,7 +20,19 @@
 - **Go to Definition** for CEL lambda and `forEach` variables, `parameters.x`, `externalRefs` / `applied` ids, `$ref`s, and a Component's parameters into a same-file type
 - **Kubernetes resources in templates**: completions and hovers for Deployments, Services, ExternalSecrets, HTTPRoutes, Argo Workflows and more, from the template's `apiVersion` and `kind`
 - **Role binding conditions**: complete `resource` and the attributes the condition's actions support, and the names they compare against; warn on attributes the actions don't support
+- **Rename** (`F2`) a template's parameter with its CEL uses and the values same-file resources set for it; **Find All References**
+- **Signature help** for CEL functions, methods, `oc_*` functions and helpers
+- **Inlay hints** with the defaults of the parameters and environment configs you left out
+- **Outline**: parameters with their types and defaults, templates with the kind they render
+- **CodeLens** above Components (environments, latest build, Open in Portal), ReleaseBindings (ready or why not, logs) and Endpoints (URLs). Settings `openchoreo.codeLens`, `openchoreo.portalUrl`
+- Much faster checks and completions in files with many YAML documents
 - Fix: `forEach` variables were reported as unknown CEL variables
+
+### Delivery and more
+
+- **Show Rendered Resources** of an environment, and **Compare Rendered Resources With…** another environment, as on the data plane
+- **Get Started with OpenChoreo** walkthrough
+- **Report Issue…** opens VS Code's issue reporter with the versions and the recent log, secrets removed
 
 ## 0.5.0 — 2026-12-01
 

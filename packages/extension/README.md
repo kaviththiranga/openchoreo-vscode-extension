@@ -12,7 +12,7 @@ IDE-native tooling for the [OpenChoreo](https://openchoreo.dev) developer platfo
 
 - **VSCode** 1.85+ (1.99+ recommended for MCP/Copilot features)
 - **occ CLI** logged in — the extension reads authentication from the occ CLI config. If `occ` isn't installed, the extension offers to download a verified copy (v1.3.3) on first run (macOS and Linux; on Windows, install it manually)
-- **OpenChoreo 1.3** recommended. Core features work against 1.1 and 1.2; features marked *1.3+* need a 1.3 control plane, and 1.4 milestone clusters are supported (see [OpenChoreo version support](#openchoreo-version-support))
+- **OpenChoreo 1.3** recommended. Core features work against 1.1 and 1.2; features marked *1.3+* need a 1.3 control plane, and 1.4 milestones are supported with their release lines and endpoints (see [OpenChoreo version support](#openchoreo-version-support))
 
 ### Getting Started
 
@@ -25,6 +25,8 @@ IDE-native tooling for the [OpenChoreo](https://openchoreo.dev) developer platfo
 4. The OpenChoreo icon appears in the activity bar — click to open
 
 The extension automatically detects your occ CLI session and connects to the configured control plane.
+
+New to it? **Help > Welcome > Get Started with OpenChoreo** walks you from installing occ and logging in to your first component, deploys and AI agents.
 
 ## Authentication & Security
 
@@ -182,6 +184,9 @@ Expand any Release Binding in the tree to see the Kubernetes resources deployed 
 
 ![The Kubernetes resources behind the production environment, all healthy](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/deployed-resources.png)
 
+- **Show Rendered Resources** — right-click an environment to open what its binding rendered, as on the data plane (no status or server-set fields)
+- **Compare Rendered Resources With…** — diff what two environments of a component rendered, e.g. staging and production
+
 ▶ [See what's running](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/deployed-resources.mp4) · [Run a scheduled task now](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/run-now.mp4)
 
 ### Inner Loop (OpenChoreo 1.3+)
@@ -253,6 +258,25 @@ If you manage OpenChoreo resources from a Git repository synced by Flux, Argo CD
 ▶ [Generate releases in Git](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/gitops-generate-releases.mp4) · [Promote with a pull request](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/gitops-promote.mp4)
 
 A workspace folder counts as a GitOps repository when it declares OpenChoreo resources other than an app's own `workload.yaml` and `.openchoreo/` files.
+
+### Release Lines (OpenChoreo 1.4)
+
+A release line is a named series of releases of one component, next to its implicit `main` line (for example a `next` line built from another branch).
+
+- When a component has more than `main`, its **Release Bindings** group by line, each with the pipeline's environments in order
+- **Promote**, **Deploy Release…**, **Roll Back…** and **Deploy to Environment…** stay within the line: they pick from the line's releases and update the line's binding
+- Releases show their line, and **New Release Line…** on a component opens a ReleaseLine scaffold for it
+
+### Endpoints (OpenChoreo 1.4)
+
+- **Endpoints** under a project list its Endpoints with their visibility and traffic split (e.g. `external · stable 90%, canary 10%`)
+- Expand one to see the environments it is deployed to with the URL it resolved there; **Open URL** opens it
+- **Endpoint Types** and **Cluster Endpoint Types** appear in the infrastructure views, with scaffolds
+- In YAML, endpoint types get their own CEL context: `backends`, `visibility`, `gateway` and the endpoint's `metadata`, completed and checked
+
+![Completing a backend's fields inside an EndpointType template](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/openchoreo-14-yaml.png)
+
+▶ [OpenChoreo 1.4 YAML](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/openchoreo-14-yaml.mp4)
 
 ### Generate Release
 
@@ -401,6 +425,10 @@ Real-time diagnostics as you type, against JSON Schemas generated from the OpenC
 - **Unknown names**, checked against the variables and types the template renders with (the same model as completions, from OpenChoreo v1.3.3): unknown variables, fields of OpenChoreo's types (`metadata.componentNme`), parameters missing from the template's own `openAPIV3Schema`, unknown helpers (`configurations.toVolume()`) and functions. `forEach` and lambda variables are known, and `trait`, `resource` and `applied` only where they exist. Each warning names the closest match, with a Quick Fix. Open maps (`metadata.labels`, schemas with `additionalProperties`) are not checked
 - **Role binding conditions** (`roleMappings[].conditions[].expression`): a warning for a `resource.*` attribute the condition's actions don't support
 
+![A misspelled CEL variable with its Quick Fix](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/quick-fix.png)
+
+▶ [CEL checks, Quick Fix and hover](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/editor-assists.mp4)
+
 ### Cross-Resource Reference Validation
 
 Fields referencing other resources show **warnings** if the referenced resource doesn't exist in the current namespace, naming the closest existing name. A `kind` next to the name narrows the check to that kind; names given as `${…}` are not checked. A reference is only checked when every kind it may point to could be listed, so missing permissions (e.g. no access to cluster-scoped resources) never produce false warnings.
@@ -428,6 +456,36 @@ Press `Ctrl+.` (`Cmd+.`) on an OpenChoreo problem:
 - A Component's parameters to the schema of its type, trait or workflow when it's in the same file
 - References between resources (to the file that declares them, or the resource on the cluster), as described under [GitOps](#gitops)
 
+### Rename and Find All References
+
+Press `F2` on a parameter, in the template's `openAPIV3Schema` or in a `${parameters.x}`, to rename it everywhere: its declaration, every CEL use in the template, and the values that resources in the same file set for it (a Component's `spec.parameters` for its ComponentType, `traits[].parameters` for a Trait, `spec.workflow.parameters` for a Workflow). Names CEL can't read as a field are refused. **Find All References** (`Shift+F12`) lists the same places. `environmentConfigs` work the same way within the template.
+
+![The port parameter renamed to httpPort, in the schema and in the template's CEL](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/rename-parameter.png)
+
+### Signature Help
+
+Inside `${…}`, the arguments of the function being called show as you type, with the current one highlighted: CEL functions and methods (picked by the receiver's type), `oc_*` functions, OpenChoreo helpers and `math.*`.
+
+![The arguments of oc_generate_name while typing its second argument](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/signature-help.png)
+
+### Inlay Hints for Defaults
+
+After a section whose schema comes from another resource, such as a Component's `parameters` (from its ComponentType), traits' parameters or a binding's environment configs, the defaults of the keys you left out show in grey: `parameters: port: 8080`. Turn them off with `editor.inlayHints.enabled`.
+
+![The ComponentType's default port shown after the Component's parameters](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/inlay-hints.png)
+
+▶ [Inlay hints, signature help and rename](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/editor-refactors.mp4)
+
+### CodeLens
+
+Above resources in YAML files (with a session):
+
+- **Component**: the environments it is deployed to, each ready (✓) or not (✗), release lines included; its latest build with how long ago, linking to its logs; **Open in Portal**
+- **ReleaseBinding**: ready, or why not, linking to the live binding; **Logs**
+- **Endpoint** (1.4): its URL in each environment
+
+Turn them off with `openchoreo.codeLens`. The portal is the control plane URL without `api.` unless `openchoreo.portalUrl` says otherwise.
+
 ### Kubernetes Resources in Templates
 
 Inside `template:` (ComponentTypes, Traits' `creates`, ResourceTypes, ProjectTypes) and Workflows' `runTemplate`, completions and hovers follow the Kubernetes schema of the template's `apiVersion` and `kind`, and offer the known kinds before one is set: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, ServiceAccount, Namespace, PersistentVolumeClaim, HorizontalPodAutoscaler, PodDisruptionBudget, NetworkPolicy, Ingress, and the CRDs OpenChoreo installs: ExternalSecret and Password (External Secrets), HTTPRoute and GRPCRoute (Gateway API), and Argo Workflow. A resource's `status` is never offered.
@@ -437,7 +495,8 @@ Inside `template:` (ComponentTypes, Traits' `creates`, ResourceTypes, ProjectTyp
 The Outline view (Cmd+Shift+O) shows the hierarchical structure of OpenChoreo YAML files:
 
 - Maps shown as objects with children
-- Arrays show item count and named items (by `name`, `id`, or `instanceName`)
+- Arrays show item count and named items (by `name`, `id`, or `instanceName`); templates show the kind they render
+- Parameters in a schema show their type and default (`replicas — integer = 1`), nested ones under their parent
 - Scalar values show their value as detail text
 - Enables breadcrumb navigation in the editor
 - Multi-document files list one entry per document (e.g. `Component api`, `Workload api`)
@@ -533,6 +592,8 @@ View diagnostic information in **Output > OpenChoreo**:
 - Resource name/schema push to language server
 - Namespace switches
 
+**Report Issue…** (sidebar `…` menu) opens VS Code's issue reporter with the extension, VS Code, occ and control plane versions and the recent log, with tokens and passwords removed. You see everything before it is sent.
+
 ## Extension Settings
 
 | Setting | Default | Description |
@@ -553,15 +614,18 @@ View diagnostic information in **Output > OpenChoreo**:
 | `openchoreo.gitops.mode` | `detect` | Which resources are GitOps-managed: those with Flux or Argo CD markers (`detect`), every resource (`all`), or none (`off`) |
 | `openchoreo.gitops.allowDirectChanges` | `true` | Offer **Continue Anyway** when changing a GitOps-managed resource through the API |
 | `openchoreo.languageServer` | `auto` | `occ lsp` when the installed occ has it, else the bundled server (`auto`); always one of them (`occ`, `bundled`) |
+| `openchoreo.schemaVersion` | `auto` | Which OpenChoreo version the bundled server checks YAML against: the connected control plane's (`auto`, 1.3 when not connected), `1.3` or `1.4` |
+| `openchoreo.codeLens` | `true` | Show deployments, builds, readiness and URLs above resources in YAML files |
+| `openchoreo.portalUrl` | `""` | Portal (Backstage) URL for **Open in Portal**; empty uses the control plane URL without `api.` |
 | `openchoreo.definitionDebug` | `false` | Log Go to Definition requests and results (occ lsp); restart the language server after changing it |
 
 ## Supported Resource Types
 
 ### Namespace-Scoped
-Project, Component, Environment, DataPlane, WorkflowPlane, ObservabilityPlane, ComponentType, ResourceType, ProjectType (1.3+), Workflow, Trait, Workload, DeploymentPipeline, SecretReference, ReleaseBinding, Resource, ResourceReleaseBinding, ProjectReleaseBinding (1.3+), ObservabilityAlertsNotificationChannel, WorkflowRun (read-only), ComponentRelease (read-only), ResourceRelease, ProjectRelease (read-only, 1.3+)
+Project, Component, Environment, DataPlane, WorkflowPlane, ObservabilityPlane, ComponentType, ResourceType, ProjectType (1.3+), Workflow, Trait, Workload, DeploymentPipeline, SecretReference, ReleaseBinding, Resource, ResourceReleaseBinding, ProjectReleaseBinding (1.3+), ObservabilityAlertsNotificationChannel, WorkflowRun (read-only), ComponentRelease (read-only), ResourceRelease, ProjectRelease (read-only, 1.3+), ReleaseLine, Endpoint, EndpointType, EndpointReleaseBinding, EndpointRelease (read-only) (1.4+)
 
 ### Cluster-Scoped
-ClusterComponentType, ClusterResourceType, ClusterProjectType (1.3+), ClusterWorkflow, ClusterTrait, ClusterDataPlane, ClusterWorkflowPlane, ClusterObservabilityPlane
+ClusterComponentType, ClusterResourceType, ClusterProjectType (1.3+), ClusterWorkflow, ClusterTrait, ClusterDataPlane, ClusterWorkflowPlane, ClusterObservabilityPlane, ClusterEndpointType (1.4+)
 
 ### RBAC
 AuthzRole, AuthzRoleBinding (in Namespace Resources), ClusterAuthzRole, ClusterAuthzRoleBinding (in Cluster Resources) — full CRUD support including scaffolds, create, edit, and delete (RBAC-gated)
@@ -611,6 +675,11 @@ AuthzRole, AuthzRoleBinding (in Namespace Resources), ClusterAuthzRole, ClusterA
 | `OpenChoreo: Generate Releases in Repository…` | Generate ComponentReleases into the GitOps repository with occ (file-system mode) |
 | `OpenChoreo: Promote in Repository…` | Generate ReleaseBindings for an environment into the GitOps repository with occ |
 | `OpenChoreo: Linked Component Actions…` | Actions for the components built from the open folder (status bar) |
+| `OpenChoreo: Show Rendered Resources` | Open what an environment's binding rendered on the data plane (tree context menu) |
+| `OpenChoreo: Compare Rendered Resources With…` | Diff what two environments of a component rendered (tree context menu) |
+| `OpenChoreo: New Release Line…` | Open a ReleaseLine scaffold for a component (tree context menu; 1.4+) |
+| `OpenChoreo: Open URL` | Open the URL an endpoint resolved in an environment (tree context menu; 1.4+) |
+| `OpenChoreo: Report Issue…` | Open VS Code's issue reporter with the versions and the recent log, secrets removed (sidebar menu) |
 | `OpenChoreo: Restart Language Server` | Pick the language server again and restart it, e.g. after changing `openchoreo.cliPath` or logging in |
 | `OpenChoreo: Run Pre/Post-Render Validation` | Render the current project with occ lsp and report problems (editor title; needs `occ lsp`) |
 
@@ -683,7 +752,7 @@ To add a new icon: drop an SVG into `resources/icons/`, run `pnpm generate:icons
 | Control plane | Status |
 |---|---|
 | 1.3.x | Fully supported — client, `occ`, schemas and scaffolds target 1.3.3 |
-| 1.4 milestones (m.1, m.2) | Supported; 1.4-only kinds (Endpoints, Release Lines) aren't surfaced yet, and fields new in 1.4 (such as `releaseLine` or `allowedEndpoints`) get "Unknown property" warnings |
+| 1.4 milestones (m.1 to m.3) | Supported: release lines and endpoints in the sidebar and the delivery flows; the bundled server checks and completes YAML against the 1.4 schemas and CEL model (from v1.4.0-m.3) when connected to 1.4, or with `openchoreo.schemaVersion: 1.4` |
 | 1.1.x, 1.2.x | Core browsing and editing are expected to work (not re-tested for this release); *1.3+* features report that they need 1.3 |
 
 The extension reads the control plane version from `/version` when it connects.

@@ -2,7 +2,7 @@
   "name": "openchoreo-unofficial",
   "displayName": "OpenChoreo for VS Code",
   "description": "Build, deploy and operate on the OpenChoreo developer platform from VS Code: resource explorer, CRD editing with validation and completions, folders linked to their components, GitOps, run and debug locally against real environments, runtime logs, and AI: OpenChoreo MCP servers, agent skills, custom agents and chat tools for Copilot.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "KavithLokuhewage",
   "license": "Apache-2.0",
   "icon": "resources/openchoreo.png",
