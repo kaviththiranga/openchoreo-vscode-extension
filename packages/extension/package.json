@@ -482,6 +482,18 @@
         "icon": "$(history)"
       },
       {
+        "command": "openchoreo.showRendered",
+        "title": "Show Rendered Resources",
+        "category": "OpenChoreo",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "openchoreo.compareRendered",
+        "title": "Compare Rendered Resources With…",
+        "category": "OpenChoreo",
+        "icon": "$(diff)"
+      },
+      {
         "command": "openchoreo.createReleaseLine",
         "title": "New Release Line…",
         "category": "OpenChoreo",
@@ -719,6 +731,16 @@
           "command": "openchoreo.createReleaseLine",
           "when": "webviewId == openchoreo.sidebar && nodeType == component && openchoreo.releaseLines",
           "group": "1_actions@5"
+        },
+        {
+          "command": "openchoreo.showRendered",
+          "when": "webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
+          "group": "2_observe@6"
+        },
+        {
+          "command": "openchoreo.compareRendered",
+          "when": "webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
+          "group": "2_observe@7"
         }
       ],
       "view/item/context": [
@@ -788,6 +810,14 @@
         },
         {
           "command": "openchoreo.createReleaseLine",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.showRendered",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.compareRendered",
           "when": "false"
         },
         {
@@ -936,6 +966,16 @@
           ],
           "default": "auto",
           "markdownDescription": "Which language server to run. `occ lsp` adds Go to Definition across resources, CEL suggestions and rendering validation; the bundled server validates, completes and describes resources from their schemas."
+        },
+        "openchoreo.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show where a Component is deployed, its latest build, a binding's state and an endpoint's URLs above the resource in YAML files."
+        },
+        "openchoreo.portalUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "URL of the OpenChoreo portal (Backstage), for **Open in Portal**. Empty: the control plane URL without its `api.` prefix, as in a default install."
         },
         "openchoreo.schemaVersion": {
           "type": "string",

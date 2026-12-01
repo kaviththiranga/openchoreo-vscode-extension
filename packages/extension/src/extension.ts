@@ -14,6 +14,7 @@ import { OccConfigAuthProvider } from './auth/authProvider';
 import { OccCliDetector } from './auth/occCliDetector';
 import { LoginRunner } from './auth/loginRunner';
 import { setVersionGate } from './kinds/registry';
+import { registerResourceCodeLens, ResourceCodeLensProvider } from './editor/resourceCodeLens';
 import { ApiClientManager } from './api/apiClient';
 import { ResourceExplorerProvider } from './treeView/resourceExplorer';
 import { InfrastructureExplorerProvider } from './treeView/infrastructureExplorer';
@@ -307,6 +308,14 @@ export async function activate(
       }
     }),
   );
+  // CodeLens above resources: deployments, builds, readiness, URLs and the portal link.
+  const codeLens = new ResourceCodeLensProvider(authProvider, apiClientManager);
+  registerResourceCodeLens(context, codeLens);
+  context.subscriptions.push(
+    resourceExplorer.onDidChangeTreeData(() => codeLens.refresh()),
+    authProvider.onDidChangeSession(() => codeLens.refresh()),
+  );
+
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshNavigation = () => {
     if (refreshTimer) clearTimeout(refreshTimer);

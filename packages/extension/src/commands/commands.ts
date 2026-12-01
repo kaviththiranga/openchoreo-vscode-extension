@@ -1,7 +1,8 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { lineOwner, MAIN_LINE, newBindingName, onLine } from '../services/releaseLines';
+import { lineOf, lineOwner, MAIN_LINE, newBindingName, onLine } from '../services/releaseLines';
+import { renderedObjects, renderedYaml } from '../services/renderedResources';
 import type { GitOpsRepoIndex } from '../gitops/repoIndex';
 import { confirmApiWrite, gitopsOwner, ownerFromExtra, type GitOpsOwner } from '../gitops/managed';
 import { fetchLive, liveUri } from '../gitops/compare';
@@ -745,6 +746,61 @@ export function registerCommands(
         }
       },
     ),
+  );
+
+  // What a binding rendered, as it is on the data plane, and how two environments differ.
+  const renderedUri = (ns: string, binding: string) => vscode.Uri.from({
+    scheme: FS_SCHEME, authority: getResourceContextId(), path: `/namespaces/${ns}/rendered/${binding}.yaml`, query: 'readonly',
+  });
+  const loadRendered = async (ns: string, binding: string, environment: string | undefined) => {
+    const tree = await releaseBindingService.getK8sResourceTree(ns, binding);
+    const uri = renderedUri(ns, binding);
+    fsProvider.setReadonlyContent(uri, renderedYaml(renderedObjects(tree?.renderedReleases ?? []), `Rendered by ReleaseBinding ${binding}${environment ? ` (${environment})` : ''}, as on the data plane`));
+    return uri;
+  };
+  context.subscriptions.push(
+    vscode.commands.registerCommand('openchoreo.showRendered', async (arg: unknown) => {
+      const node = resolveNode(arg, sidebarProvider);
+      if (!node?.namespace || !node.resourceName) return;
+      try {
+        const doc = await vscode.workspace.openTextDocument(await loadRendered(node.namespace, node.resourceName, node.extra?.environment));
+        await vscode.languages.setTextDocumentLanguage(doc, 'yaml');
+        await vscode.window.showTextDocument(doc, { preview: true });
+      } catch (error) {
+        vscode.window.showErrorMessage(`Failed to load the rendered resources: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }),
+    vscode.commands.registerCommand('openchoreo.compareRendered', async (arg: unknown) => {
+      const node = resolveNode(arg, sidebarProvider);
+      if (!node?.namespace || !node.resourceName || !node.component) return;
+      try {
+        const client = await apiClientManager.getClient();
+        if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+        const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/releasebindings', {
+          params: { path: { namespaceName: node.namespace }, query: { component: node.component } },
+        });
+        const others = (data?.items ?? [])
+          .map((b) => ({ name: b.metadata?.name as string, environment: (b as { spec?: { environment?: string } }).spec?.environment, line: lineOf(b) }))
+          .filter((b) => b.name && b.name !== node.resourceName);
+        if (!others.length) {
+          vscode.window.showInformationMessage(`${node.component} is deployed to no other environment to compare with.`);
+          return;
+        }
+        const picked = await vscode.window.showQuickPick(
+          others.map((b) => ({ label: b.environment ?? b.name, description: b.line !== MAIN_LINE ? `${b.line} · ${b.name}` : b.name, binding: b })),
+          { placeHolder: `Compare what ${node.extra?.environment ?? node.resourceName} rendered with…`, ignoreFocusOut: true },
+        );
+        if (!picked) return;
+        const [left, right] = await Promise.all([
+          loadRendered(node.namespace, node.resourceName, node.extra?.environment),
+          loadRendered(node.namespace, picked.binding.name, picked.binding.environment),
+        ]);
+        await vscode.commands.executeCommand('vscode.diff', left, right,
+          `Rendered: ${node.extra?.environment ?? node.resourceName} ↔ ${picked.label}`, { preview: true });
+      } catch (error) {
+        vscode.window.showErrorMessage(`Failed to compare the rendered resources: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }),
   );
 
   // A new release line of a component (OpenChoreo 1.4): a scaffold owned by it
