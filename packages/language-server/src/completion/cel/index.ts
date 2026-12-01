@@ -71,6 +71,19 @@ export function celVariables(text: string, start: number, kind: string | undefin
   return vars;
 }
 
+/** Where a forEach variable used at `start` is declared: the [start, end) of its `var:` value. */
+export function forEachDeclaration(text: string, start: number, name: string): [number, number] | undefined {
+  const { ancestors } = locate(text, start - 2);
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const item = ancestors[i].node;
+    if (!isMap(item)) continue;
+    const pair = (item as YAMLMap).items.find((p) => (p.key as { value?: unknown })?.value === 'var');
+    const value = pair?.value as YamlNode | null | undefined;
+    if (value && (value as { value?: unknown }).value === name && value.range) return [value.range[0], value.range[1]];
+  }
+  return undefined;
+}
+
 /** The variables plus the comprehension variables the cursor is inside. */
 export function withBindings(vars: Record<string, Variable>, bindings: Analysis['bindings']): Record<string, Variable> {
   const scope: Record<string, Variable> = { ...vars };

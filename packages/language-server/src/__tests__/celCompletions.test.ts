@@ -71,7 +71,7 @@ describe('CEL expression detection', () => {
     expect(analyze('metadata.na').target).toMatchObject({ mode: 'member', partial: 'na', chain: [{ k: 'id', name: 'metadata' }] });
     expect(analyze("externalRefs['gi").target).toMatchObject({ mode: 'index', partial: 'gi', quote: "'" });
     expect(analyze('dataplane.?gateway.').target).toMatchObject({ mode: 'member', chain: [{ k: 'id' }, { k: 'field', name: 'gateway', optional: true }] });
-    expect(analyze('l.map(x, x.').bindings).toEqual([{ names: ['x'], receiver: [{ k: 'id', name: 'l' }], method: 'map' }]);
+    expect(analyze('l.map(x, x.').bindings).toEqual([{ names: ['x'], at: [6], receiver: [{ k: 'id', name: 'l' }], method: 'map' }]);
     expect(analyze('l.exists(i, v, v.').bindings[0].names).toEqual(['i', 'v']);
     expect(analyze('"metad').target).toBeUndefined();
     expect(analyze('1.').target).toBeUndefined();

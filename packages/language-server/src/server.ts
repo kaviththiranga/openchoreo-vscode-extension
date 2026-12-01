@@ -21,6 +21,7 @@ import { getDocumentSymbols } from './symbols/documentSymbolProvider';
 import { loadSchemas, CrdSchemaMap } from './schemas/schemaLoader';
 import { documentAt, isolatedDocuments } from './documents';
 import { getCodeActions } from './codeActions';
+import { getDefinition } from './definitions';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
@@ -43,6 +44,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       },
       hoverProvider: true,
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
+      definitionProvider: true,
       documentSymbolProvider: true,
     },
   };
@@ -153,6 +155,13 @@ connection.onHover((params): Hover | null => {
 connection.onCodeAction((params) => {
   const document = documents.get(params.textDocument.uri);
   return document ? getCodeActions(params, document) : [];
+});
+
+connection.onDefinition((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document) return [];
+  const { document: current, kind } = documentAt(document, document.offsetAt(params.position));
+  return getDefinition(document, current, params.position, kind);
 });
 
 connection.onDocumentSymbol((params) => {

@@ -94,7 +94,7 @@ export function dynamicContext(
 }
 
 /** The data of the list item on `path` (its last `[]`) that holds the offset. */
-function itemAt(parsed: ReturnType<typeof parseDocument> | undefined, path: PathSegment[], offset: number): Record<string, unknown> | undefined {
+export function itemAt(parsed: ReturnType<typeof parseDocument> | undefined, path: PathSegment[], offset: number): Record<string, unknown> | undefined {
   if (!parsed) return undefined;
   const last = path.lastIndexOf(ITEM);
   if (last < 0) return undefined;

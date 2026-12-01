@@ -140,8 +140,8 @@ export type Target =
 
 export interface Analysis {
   target: Target | undefined;
-  /** Comprehension variables in scope, outermost first. */
-  bindings: Array<{ names: string[]; receiver: Segment[]; method: string }>;
+  /** Comprehension variables in scope, outermost first, with where each name is declared (offset in the expression). */
+  bindings: Array<{ names: string[]; at: number[]; receiver: Segment[]; method: string }>;
 }
 
 /** Methods whose first argument(s) name a variable bound over the receiver's elements. */
@@ -251,10 +251,10 @@ function scopeOf(tokens: Token[]): Analysis['bindings'] {
     // Variables are only bound once their argument is complete (followed by a comma).
     const complete = args.slice(0, -1);
     const isVar = (arg: Token[] | undefined) => arg?.length === 1 && arg[0].t === 'id';
-    const names = complete.length >= 2 && isVar(complete[0]) && isVar(complete[1])
-      ? [complete[0][0].v, complete[1][0].v]
-      : complete.length >= 1 && isVar(complete[0]) ? [complete[0][0].v] : [];
-    if (names.length) bindings.push({ names, receiver: chainBefore(tokens, i - 3), method: name.v });
+    const vars = complete.length >= 2 && isVar(complete[0]) && isVar(complete[1])
+      ? [complete[0][0], complete[1][0]]
+      : complete.length >= 1 && isVar(complete[0]) ? [complete[0][0]] : [];
+    if (vars.length) bindings.push({ names: vars.map((t) => t.v), at: vars.map((t) => t.s), receiver: chainBefore(tokens, i - 3), method: name.v });
   }
   return bindings;
 }
