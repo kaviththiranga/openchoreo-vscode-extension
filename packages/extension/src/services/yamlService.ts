@@ -573,3 +573,8 @@ export function scaffoldTemplate(
   const match = (VERSIONED_SCAFFOLDS[kind] ?? []).find((v) => supports(...v.since));
   return match?.template ?? CRD_KIND_TO_SCAFFOLD[kind];
 }
+
+/** A scaffold with its metadata.name set. */
+export function withName(scaffold: string, name: string): string {
+  return scaffold.replace(/^(metadata:\n(?:[ \t]+.*\n)*?[ \t]+name:[ \t]*).*$/m, `$1${name}`);
+}

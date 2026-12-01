@@ -15,6 +15,8 @@ import {
   Scalar,
 } from 'yaml';
 import type { JsonSchema } from '../schemas/schemaLoader';
+import { closest } from './celChecker';
+import type { FixData } from './validator';
 
 /**
  * Validate resource references (fields with x-openchoreo-ref) against
@@ -64,11 +66,14 @@ export function validateReferences(
         const range = getRange(item.value as Scalar, textDocument);
         if (range) {
           const kindLabel = kinds.join(' or ');
+          const suggestion = closest(value, allNames);
           diagnostics.push({
             severity: DiagnosticSeverity.Warning,
             range,
-            message: `${kindLabel} '${value}' not found in current namespace`,
+            message: `${kindLabel} '${value}' not found in current namespace${suggestion ? `. Did you mean '${suggestion}'?` : ''}`,
             source: 'openchoreo',
+            code: 'unknown-reference',
+            data: { ...(suggestion ? { replace: suggestion } : {}), create: { kinds, name: value } } satisfies FixData,
           });
         }
       }

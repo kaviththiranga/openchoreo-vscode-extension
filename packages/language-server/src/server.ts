@@ -10,6 +10,7 @@ import {
   TextDocumentSyncKind,
   CompletionItem,
   Hover,
+  CodeActionKind,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { detectCrdKind } from './validation/crdDetector';
@@ -19,6 +20,7 @@ import { getHoverInfo } from './hover/hoverProvider';
 import { getDocumentSymbols } from './symbols/documentSymbolProvider';
 import { loadSchemas, CrdSchemaMap } from './schemas/schemaLoader';
 import { documentAt, isolatedDocuments } from './documents';
+import { getCodeActions } from './codeActions';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
@@ -40,6 +42,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         triggerCharacters: ['.', ':', ' ', '$', '{', '-', "'", '"', '/', '['],
       },
       hoverProvider: true,
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       documentSymbolProvider: true,
     },
   };
@@ -147,6 +150,11 @@ connection.onHover((params): Hover | null => {
 });
 
 // Provide document symbols (outline view, breadcrumbs)
+connection.onCodeAction((params) => {
+  const document = documents.get(params.textDocument.uri);
+  return document ? getCodeActions(params, document) : [];
+});
+
 connection.onDocumentSymbol((params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document) {

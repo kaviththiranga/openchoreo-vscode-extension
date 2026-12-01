@@ -515,6 +515,11 @@
         "command": "openchoreo.restartLanguageServer",
         "title": "Restart Language Server",
         "category": "OpenChoreo"
+      },
+      {
+        "command": "openchoreo.createNamedResource",
+        "title": "Create Referenced Resource",
+        "category": "OpenChoreo"
       }
     ],
     "menus": {
@@ -774,6 +779,10 @@
         {
           "command": "openchoreo.gitopsPromote",
           "when": "openchoreo.gitopsRepository"
+        },
+        {
+          "command": "openchoreo.createNamedResource",
+          "when": "false"
         }
       ],
       "editor/context": [

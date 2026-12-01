@@ -141,6 +141,29 @@ describe('OpenChoreo extension (e2e)', () => {
       assert.ok(params.includes('port'), `got: ${params.join(',')}`);
     });
 
+    it('offers Quick Fixes for a misspelled property and a CEL name', async () => {
+      const doc = await vscode.workspace.openTextDocument({ language: 'yaml', content: [
+        ...componentType, '          name: ${metdata.name}', '  bogs: 1',
+      ].join('\n').replace('  workloadType: deployment', '  workloadTyp: deployment') });
+      await vscode.window.showTextDocument(doc);
+      const titles = async (line: number) => {
+        for (let i = 0; i < 40; i++) {
+          const diags = vscode.languages.getDiagnostics(doc.uri).filter((d) => d.range.start.line === line);
+          if (diags.length) {
+            const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', doc.uri, diags[0].range);
+            const t = actions.map((a) => a.title);
+            if (t.some((x) => x.startsWith('Change to'))) return t;
+          }
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        return [];
+      };
+      const typo = doc.getText().split('\n').findIndex((l) => l.includes('workloadTyp:'));
+      assert.ok((await titles(typo)).includes("Change to 'workloadType'"));
+      const cel = doc.getText().split('\n').findIndex((l) => l.includes('metdata'));
+      assert.ok((await titles(cel)).includes("Change to 'metadata'"));
+    });
+
     it('completes parameters and type names from another document of the file', async () => {
       const component = (...lines: string[]) => [...componentType, '          name: x', '---', 'apiVersion: openchoreo.dev/v1alpha1', 'kind: Component', 'metadata:', '  name: api', 'spec:', ...lines].join('\n');
       const params = (await completionsIn(component('  componentType:', '    kind: ComponentType', '    name: deployment/local', '  parameters:', '    |'))).map(name);

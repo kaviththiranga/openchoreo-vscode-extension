@@ -17,11 +17,12 @@ import {
   YAMLSeq,
   Scalar,
   Node,
+  Pair,
 } from 'yaml';
 import type { JsonSchema } from '../schemas/schemaLoader';
 import { validateReferences } from './referenceValidator';
 import { containsCelExpression, validateCelExpressions } from './celValidator';
-import { checkCelExpressions } from './celChecker';
+import { checkCelExpressions, closest } from './celChecker';
 
 /** K8s envelope fields that are always allowed at root level. */
 const K8S_ENVELOPE_KEYS = new Set(['apiVersion', 'kind', 'metadata', 'status']);
@@ -120,11 +121,15 @@ function validateObject(
         ) {
           const range = getNodeRange(item.key, textDocument);
           if (range) {
+            const known = Object.keys(schema.properties).filter((k) => !node.items.some((i) => isPair(i) && isScalar(i.key) && String(i.key.value) === k));
+            const suggestion = closest(key, known);
             diagnostics.push({
               severity: DiagnosticSeverity.Warning,
               range,
-              message: `Unknown property "${key}" in ${path.length > 0 ? path.join('.') : 'root'}`,
+              message: `Unknown property "${key}" in ${path.length > 0 ? path.join('.') : 'root'}${suggestion ? `. Did you mean "${suggestion}"?` : ''}`,
               source: 'openchoreo',
+              code: 'unknown-property',
+              data: { ...(suggestion ? { replace: suggestion } : {}), remove: pairLines(item, textDocument) } satisfies FixData,
             });
           }
         }
@@ -151,6 +156,8 @@ function validateObject(
               range,
               message: `Missing required property "${requiredKey}"`,
               source: 'openchoreo',
+              code: 'missing-property',
+              data: { insert: insertionAfter(node, range.start.character, `${requiredKey}: ${placeholder(schema.properties?.[requiredKey])}`, textDocument) } satisfies FixData,
             });
           }
         }
@@ -249,11 +256,14 @@ function validateValue(
 
     // Enum check
     if (schema.enum && !schema.enum.includes(value as string | number | boolean)) {
+      const suggestion = closest(String(value), schema.enum.map(String));
       diagnostics.push({
         severity: DiagnosticSeverity.Error,
         range,
         message: `Value must be one of: ${schema.enum.join(', ')}`,
         source: 'openchoreo',
+        code: 'invalid-value',
+        ...(suggestion ? { data: { replace: suggestion } satisfies FixData } : {}),
       });
       return;
     }
@@ -463,4 +473,46 @@ function getSeqRange(
     start: textDocument.positionAt(range[0]),
     end: textDocument.positionAt(range[1]),
   };
+}
+
+/**
+ * What a Quick Fix needs, attached to a diagnostic: the name to put in place
+ * of the flagged text, a range to delete, text to insert, or a resource to create.
+ */
+export interface FixData {
+  replace?: string;
+  remove?: Range;
+  insert?: { position: Range['start']; text: string };
+  create?: { kinds: string[]; name: string };
+}
+
+/** The whole lines of a key and its value, for removing them. */
+function pairLines(pair: Pair, textDocument: TextDocument): Range | undefined {
+  const start = (pair.key as Node | null)?.range?.[0];
+  const end = ((pair.value as Node | null)?.range ?? (pair.key as Node | null)?.range)?.[2];
+  if (start === undefined || end === undefined) return undefined;
+  const from = textDocument.positionAt(start);
+  const to = textDocument.positionAt(end);
+  return { start: { line: from.line, character: 0 }, end: to.character === 0 ? to : { line: to.line + 1, character: 0 } };
+}
+
+/** Where a new key goes: on a new line after the mapping's last entry, at its keys' column. */
+function insertionAfter(node: YAMLMap, column: number, line: string, textDocument: TextDocument): { position: Range['start']; text: string } {
+  const end = node.range?.[2] ?? 0;
+  const pos = textDocument.positionAt(end);
+  const entry = `${' '.repeat(column)}${line}`;
+  // A mapping's range ends at the start of the next line, or at the end of the file.
+  return pos.character === 0 ? { position: pos, text: `${entry}\n` } : { position: pos, text: `\n${entry}` };
+}
+
+/** A starting value for a new required key. */
+function placeholder(schema: JsonSchema | undefined): string {
+  if (!schema) return '""';
+  if (schema.default !== undefined && typeof schema.default !== 'object') return String(schema.default);
+  if (schema.enum?.length) return String(schema.enum[0]);
+  if (schema.type === 'object' || schema.properties) return '{}';
+  if (schema.type === 'array') return '[]';
+  if (schema.type === 'boolean') return 'false';
+  if (schema.type === 'integer' || schema.type === 'number') return '0';
+  return '""';
 }

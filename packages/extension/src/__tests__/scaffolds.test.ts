@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import * as YAML from 'yaml';
-import { CRD_KIND_TO_SCAFFOLD, cleanCrdForWriting, scaffoldTemplate } from '../services/yamlService';
+import { withName, CRD_KIND_TO_SCAFFOLD, cleanCrdForWriting, scaffoldTemplate } from '../services/yamlService';
 import { kindSpec } from '../kinds/registry';
 
 const server = (major: number, minor: number) => (m: number, n: number) =>
@@ -72,5 +72,15 @@ describe('cleanCrdForWriting', () => {
       metadata: { name: 'api-production', namespace: 'default', labels: { 'openchoreo.dev/component': 'api' } },
       spec: { environment: 'production', releaseName: 'api-2' },
     });
+  });
+});
+
+describe('scaffold names', () => {
+  it('sets metadata.name, not a nested name', () => {
+    const scaffold = scaffoldTemplate('Project', () => true)!;
+    const named = withName(scaffold, 'shop');
+    expect(named).toMatch(/^metadata:\n(?:\s+.*\n)*?\s+name: shop$/m);
+    // The pipeline reference keeps its own name.
+    expect(named.match(/name: shop/g)).toHaveLength(1);
   });
 });

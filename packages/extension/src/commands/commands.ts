@@ -16,7 +16,7 @@ import type { ApiClientManager } from '../api/apiClient';
 import type { CapabilityService } from '../services/capabilityService';
 import type { DeleteService } from '../services/deleteService';
 import type { ResourceNodeData } from '../treeView/types';
-import { CRD_KIND_TO_SCAFFOLD, cleanCrdForWriting, crdToYaml, scaffoldTemplate } from '../services/yamlService';
+import { CRD_KIND_TO_SCAFFOLD, cleanCrdForWriting, crdToYaml, scaffoldTemplate, withName } from '../services/yamlService';
 import { ResourceService } from '../services/resourceService';
 import { buildPutRequest, fetchResource } from '../services/apiRoutes';
 import { kindSpec } from '../kinds/registry';
@@ -1212,6 +1212,19 @@ spec:
         }
       },
     ),
+  );
+
+  // Quick Fix for a reference to a resource that does not exist: a new resource with that name.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('openchoreo.createNamedResource', async (kind: string, name: string) => {
+      const ctxInfo = authProvider.getContextInfo();
+      const template = scaffoldTemplate(kind, (major, minor) => activeServerInfo?.supports(major, minor, true) ?? true);
+      if (!template) {
+        vscode.window.showWarningMessage(`No template for ${kind}.`);
+        return;
+      }
+      await openScaffold(kind, fsProvider, ctxInfo?.namespace, ctxInfo?.project, withName(template, name));
+    }),
   );
 
   // Create resource scoped to Developer Resources (Project, Component)
