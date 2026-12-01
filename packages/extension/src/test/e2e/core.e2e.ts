@@ -278,11 +278,53 @@ describe('OpenChoreo extension (e2e)', () => {
       assert.deepStrictEqual(context.activeEditor.name, 'shop');
     });
 
+    it('offers GitOps release and promotion tools, which need an environment to promote to', async () => {
+      const names = vscode.lm.tools.map((t) => t.name);
+      for (const tool of ['openchoreo_generate_releases', 'openchoreo_promote_in_repository']) assert.ok(names.includes(tool), `${tool} missing: ${names.join(', ')}`);
+      await assert.rejects(invoke('openchoreo_promote_in_repository', {}), /environment/);
+    });
+
     it('scaffolds a resource for the requested kind', async () => {
       const yaml = await invoke('openchoreo_scaffold_resource', { kind: 'Component', namespace: 'acme' });
       assert.match(yaml, /kind: Component/);
       assert.match(yaml, /namespace: "?acme"?/);
     });
+  });
+
+  it('previews the portal form for a type beside its YAML', async () => {
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'yaml',
+      content: [
+        'apiVersion: openchoreo.dev/v1alpha1',
+        'kind: ComponentType',
+        'metadata:',
+        '  name: service',
+        'spec:',
+        '  workloadType: deployment',
+        '  parameters:',
+        '    openAPIV3Schema:',
+        '      type: object',
+        '      properties:',
+        '        port: { type: integer, default: 8080 }',
+        '',
+      ].join('\n'),
+    });
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand('openchoreo.previewPortalForm');
+    let tab: vscode.Tab | undefined;
+    for (let i = 0; i < 40 && !tab; i++) {
+      tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputWebview && t.label.startsWith('Portal Form'));
+      if (!tab) await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.ok(tab, 'no Portal Form tab opened');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  it('notifies about followed builds and deployments by default', () => {
+    const config = vscode.workspace.getConfiguration('openchoreo.notifications');
+    assert.strictEqual(config.get('builds'), true);
+    assert.strictEqual(config.get('deployments'), true);
+    assert.strictEqual(vscode.workspace.getConfiguration('openchoreo.gitops.argocd').get('enabled'), true);
   });
 
   it('offers a Copilot quick fix for OpenChoreo problems', async () => {
