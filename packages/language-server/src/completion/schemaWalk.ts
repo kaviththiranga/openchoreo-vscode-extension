@@ -10,6 +10,7 @@
  */
 import { ITEM, type PathSegment } from './cursor';
 import { JSON_SCHEMA_META } from './metaSchema';
+import k8s from './k8sSchemas.generated.json';
 
 export type Schema = Record<string, unknown> & {
   type?: string;
@@ -185,6 +186,47 @@ const ATTACHMENTS: Attachment[] = [
       kinds: [k], path: ['spec', section, 'openAPIV3Schema'], schema: () => ({ schema: JSON_SCHEMA_META, root: JSON_SCHEMA_META, source: 'JSON Schema' }),
     }))),
 ];
+
+const K8S_ROOT: Schema = { definitions: k8s.definitions as Record<string, Schema> };
+const K8S_KINDS = k8s.kinds as Array<{ apiVersion: string; kind: string; ref: string }>;
+
+/**
+ * The schema of a Kubernetes resource template, from its own apiVersion and
+ * kind; before the kind is set, an object that offers the known kinds.
+ */
+export function templateSchema(template: unknown): Node {
+  const kind = str(get(template, 'kind'));
+  const apiVersion = str(get(template, 'apiVersion'));
+  const known = K8S_KINDS.find((k) => k.kind === kind && (!apiVersion || k.apiVersion === apiVersion)) ?? K8S_KINDS.find((k) => k.kind === kind);
+  if (known) {
+    const schema = resolveRef({ $ref: `#/definitions/${known.ref}` }, K8S_ROOT);
+    const properties = { ...(schema.properties ?? {}) };
+    properties.apiVersion = { ...properties.apiVersion, enum: [known.apiVersion] };
+    properties.kind = { ...properties.kind, enum: [known.kind] };
+    return { schema: { ...schema, properties }, root: K8S_ROOT, source: `Kubernetes ${known.apiVersion} ${known.kind}` };
+  }
+  const schema: Schema = {
+    type: 'object',
+    description: 'A Kubernetes resource the template renders.',
+    properties: {
+      apiVersion: { type: 'string', enum: [...new Set(K8S_KINDS.map((k) => k.apiVersion))], description: 'API version of the resource.' },
+      kind: { type: 'string', enum: K8S_KINDS.map((k) => k.kind), description: 'Kind of the resource.' },
+      metadata: { $ref: '#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta' },
+      spec: { type: 'object', description: 'The resource spec; set kind first for its fields.' },
+    },
+  };
+  return { schema, root: K8S_ROOT, source: 'Kubernetes' };
+}
+
+/** Templates of Kubernetes resources, by the kinds that hold them. */
+const TEMPLATES: Attachment[] = [
+  { kinds: ['ComponentType', 'ClusterComponentType', 'ResourceType', 'ClusterResourceType', 'ProjectType', 'ClusterProjectType', 'Workflow', 'ClusterWorkflow'], path: ['spec', 'resources', ITEM, 'template'] },
+  { kinds: ['Trait', 'ClusterTrait'], path: ['spec', 'creates', ITEM, 'template'] },
+].map((a) => ({ ...a, schema: (ctx: DynamicContext, path: PathSegment[]) => templateSchema(get(ctx.itemAt(path), 'template')) }));
+ATTACHMENTS.push(
+  ...TEMPLATES,
+  { kinds: ['Workflow', 'ClusterWorkflow'], path: ['spec', 'runTemplate'], schema: (ctx) => templateSchema(get(ctx.doc, 'spec', 'runTemplate')) },
+);
 
 const matches = (pattern: PathSegment[], path: PathSegment[]) => pattern.length === path.length && pattern.every((p, i) => p === '*' || p === path[i]);
 

@@ -107,9 +107,11 @@ function keyItems(node: Node, existing: string[], edit: Edit, prefix: string, ct
   const { schema } = normalize(node);
   const required = new Set(schema.required ?? []);
   const items: CompletionItem[] = [];
+  // A resource's status is the server's: not at the document root, nor at a template's top level.
+  const resource = root || (!!schema.properties?.apiVersion && !!schema.properties?.kind);
   for (const [key, prop] of Object.entries(schema.properties ?? {})) {
     if (existing.includes(key)) continue;
-    if (root && key === 'status') continue;
+    if (resource && key === 'status') continue;
     const p = normalize({ ...node, schema: prop });
     items.push({
       label: key,
