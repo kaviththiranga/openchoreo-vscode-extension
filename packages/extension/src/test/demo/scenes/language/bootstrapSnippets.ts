@@ -47,11 +47,14 @@ export const bootstrapSnippets: Scene = {
     await demo.pause(500);
 
     // The spec, from the Environment schema and the cluster.
+    // The reference fills in kind and name; the names follow the kind picked.
     await typeAndAccept(demo, 'dat', 'dataPlaneRef', 90);
-    await typeAndAccept(demo, 'k', 'kind', 90);
+    await suggestion(demo, 'ClusterDataPlane').waitFor();
+    await demo.pause(400);
     await selectSuggestion(demo, 'ClusterDataPlane');
-    await newLine(demo, 4);
-    await demo.type('name: ', 70);
+    await demo.pause(300);
+    await demo.page.keyboard.press('Tab');
+    await demo.press('Control+Space');
     await suggestion(demo, 'default').waitFor();
     await demo.pause(300);
     await demo.mark('cluster', widget);

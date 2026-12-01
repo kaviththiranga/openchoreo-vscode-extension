@@ -306,66 +306,75 @@ The built-in language server provides context-aware completions across multiple 
 
 ▶ [Cluster-aware completions](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/smart-completions.mp4) · [Parameters from the cluster schema](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/parameter-completions.mp4) · [CEL completions](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/cel-completions.mp4) · [Scaffold snippets](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/bootstrap-snippets.mp4)
 
-#### Schema-Based Completions
+#### Keys and values from the schemas
 
-- **Property keys** — offers fields from the CRD schema with smart snippets (objects expand with indentation, booleans offer `true`/`false`, enums offer allowed values)
-- **Value completions** — enum values, const values, boolean literals, defaults
-- **Already-defined filtering** — properties already present at the current level are excluded from suggestions
+- **Keys** from the CRD schema at the cursor, through nested objects, list items (`- ` starts a new item, also from the list's own level), maps such as a Workload's `endpoints.<name>` and `$ref` / `allOf` / `anyOf` / `oneOf`. Required keys come first and say so; keys already present in the same mapping (above or below the cursor, within the same list item) are left out
+- **Snippets** by type: objects open a block, lists start an item, booleans and enums offer a choice, defaults are filled in, fields that take CEL (`forEach`, `includeWhen`, …) insert `${}`, and a `{kind, name}` reference fills in both
+- **Values**: enum and const values, booleans, defaults, and the enum values of scalar list items (`visibility: [- project]`)
+- **Labels and annotations**: common keys such as `openchoreo.dev/display-name` and `openchoreo.dev/project`
+- Typed text is replaced as a whole, so values with `/` or `.` (`deployment/service`) and quoted values complete cleanly
 
-#### Dynamic Resource References
+#### Resource names from the cluster and the file
 
-Fields that reference other resources (marked with `x-openchoreo-ref` in schemas) offer names from the cluster:
+Fields that reference other resources (`x-openchoreo-ref` in the schemas, listed in [`schemas/refs.json`](../../schemas/refs.json)) offer names from the cluster, plus resources declared in other documents of the same file. A `kind` next to the name narrows the list to that kind.
 
 | Field | Offers |
 |---|---|
-| `metadata.namespace` | Accessible namespaces |
-| `spec.componentType.name` | ComponentTypes + ClusterComponentTypes |
-| `spec.type.name` (Project, 1.3+) | ProjectTypes + ClusterProjectTypes |
-| `spec.type.name` (Resource) | ResourceTypes + ClusterResourceTypes |
-| `spec.workflow.name` | Workflows + ClusterWorkflows |
-| `spec.traits[].name` | Traits + ClusterTraits |
-| `spec.owner.projectName` | Projects |
-| `spec.dataPlaneRef.name` | DataPlanes + ClusterDataPlanes |
-| `spec.observabilityPlaneRef.name` | ObservabilityPlanes + ClusterObservabilityPlanes |
-| `spec.deploymentPipelineRef.name` | DeploymentPipelines |
-| `spec.environment` | Environments |
-| `spec.workflowPlaneRef.name` | WorkflowPlanes + ClusterWorkflowPlanes |
+| `metadata.namespace` | Namespaces |
+| `spec.componentType.name` | ComponentTypes + ClusterComponentTypes, as `<workloadType>/<name>` |
+| `spec.type.name` (Project, Resource) | ProjectTypes / ResourceTypes and their cluster kinds |
+| `spec.workflow.name` (Component, WorkflowRun) | Workflows + ClusterWorkflows |
+| `spec.traits[].name`, `allowedTraits`, `allowedWorkflows` | Traits / Workflows and their cluster kinds |
+| `spec.owner.projectName`, `spec.environment`, pipeline environments | Projects, Environments |
+| `*Ref.name` (data, workflow, observability planes, pipelines) | The referenced kind |
+| `roleRef.name` (role bindings) | AuthzRoles + ClusterAuthzRoles |
+| `secretKeyRef.name` (Workload, ReleaseBinding overrides), Workflow `externalRefs[].name` | SecretReferences |
 
-The full list lives in [`schemas/refs.json`](../../schemas/refs.json).
+Some lists depend on another field:
 
-#### Cross-Document Schema Completions
+| Field | Offers |
+|---|---|
+| ReleaseBinding `spec.releaseName` | Releases of the binding's component |
+| ProjectReleaseBinding `projectRelease`, ResourceReleaseBinding `resourceRelease` | Releases of the project / resource |
+| `spec.owner.componentName`, `owner.resourceName`, role binding `scope.component` | Components / resources of the owner's project |
+| Workload `dependencies.endpoints[].name` | Endpoints of the dependency's component |
+| `secretKeyRef.key` | Keys of the named SecretReference |
+| Role `spec.actions`, binding condition `actions` | Authorization actions, with `*` and `<resource>:*` |
+| Workflow parameters marked `x-openchoreo-component-parameter-repository-secret-ref` | SecretReferences |
 
-When editing a **Component**, `spec.parameters` offers property completions from the referenced ComponentType's `openAPIV3Schema` (named as `<workloadType>/<name>`, e.g. `deployment/service`, which is also what `componentType.name` completion offers) — including types, defaults, and enum values. **Project** `spec.parameters` (1.3+) does the same from its ProjectType, and **Resource** `spec.parameters` from its ResourceType.
+#### Sections whose schema comes from another resource
 
-Component `spec.traits[].parameters` offers the parameters of the trait entry you're editing (falling back to all traits while its `name` is still empty), and **ReleaseBinding** `componentTypeEnvironmentConfigs` offers properties from component type environment config schemas.
+| Where | Completes from |
+|---|---|
+| Component `spec.parameters` | Its ComponentType's `parameters` schema |
+| Component `spec.workflow.parameters`, WorkflowRun `spec.workflow.parameters` | The Workflow's `parameters` schema |
+| `spec.traits[].parameters` (Component, and traits embedded in a ComponentType) | The parameters of that entry's trait; embedded traits also their `environmentConfigs` |
+| Project / Resource `spec.parameters` | Their ProjectType / ResourceType |
+| ReleaseBinding `componentTypeEnvironmentConfigs` | The environment configs of the component's type |
+| ReleaseBinding `traitEnvironmentConfigs` | The component's trait instances, then each trait's environment configs |
+| ProjectReleaseBinding `environmentConfigs`, ResourceReleaseBinding `resourceTypeEnvironmentConfigs` | The project's / resource's type |
+| `spec.parameters.openAPIV3Schema` (and `environmentConfigs`) of types, traits and workflows | JSON Schema keywords and OpenChoreo's `x-openchoreo-*` markers |
 
-#### CEL Expression Completions
+Keys, nested objects, list items, `$ref`s, enum values, booleans and defaults all complete, and the item's documentation says where the schema came from. Schemas come from the cluster, or from a type declared in the same file. Without the component's details (a binding whose component isn't on the cluster yet), the environment configs of every type are offered.
 
-Inside `${...}` expressions (used in ComponentType and Trait templates), the extension offers:
+#### CEL expression completions
 
-**Context variables** with dot-completion:
-- `metadata.` → `componentName`, `projectName`, `environmentName`, `name`, `namespace`, `labels`, `podSelectors`, ...
-- `parameters.` → dynamic fields from the document's `openAPIV3Schema`
-- `environmentConfigs.` → dynamic fields from the document's `openAPIV3Schema`
-- `workload.` → `container.image`, `container.command`, `container.args`, `endpoints`
-- `configurations.` → `configs.envs`, `configs.files`, `secrets.envs`, `secrets.files`
-- `dependencies.` → `items`, `envVars`
-- `dataplane.` → `secretStore`, `gateway`
-- `gateway.` → `ingress.external`, `ingress.internal`
-- `trait.` → `name`, `instanceName` (Trait context only)
+Inside `${...}` (which may span lines in block scalars), completions follow the template's context, generated from OpenChoreo v1.3.3's own types:
 
-**OpenChoreo functions**: `oc_omit()`, `oc_merge()`, `oc_generate_name()`, `oc_dns_label()`, `oc_hash()`
+- **Variables by kind**: ComponentTypes get `metadata`, `parameters`, `environmentConfigs`, `workload`, `configurations`, `dependencies`, `dataplane`, `environment` and `gateway`; Traits add `trait`; ResourceTypes and ProjectTypes get their own `metadata` and no workload; Workflows get `metadata`, `parameters`, `workflowplane` and `externalRefs`
+- **Where the expression is**: a `forEach` item's `var` (each element, or `{key, value}` for maps); `resource` in post-render validations and trait patch targets; `applied` in ResourceType `outputs` and `readyWhen`
+- **Members by type**: every field with its type and documentation, through nested objects, map values (`workload.endpoints['http'].`), list elements and the results of methods (`metadata.name.split("-")[0].`)
+- **Helper macros** on their variables, with result types: `configurations.toConfigFileList()`, `toVolumes()`, `toContainerEnvFrom()`, …, `dependencies.toContainerEnvs()`, `workload.toServicePorts()`, `workload.toEndpointResources("http")`
+- **Lambda variables**: `x` in `list.map(x, x.…)`, `filter`, `exists`, `all`, `sortBy`, and both variables of two-variable forms (`exists(i, v, …)`, `transformList`, `transformMap`)
+- **`parameters` / `environmentConfigs`** from the document's own `openAPIV3Schema`, including nested objects, `$ref`s and list items
+- **Keys in `['…']`**: `externalRefs['<id>']` from `spec.externalRefs`, `applied['<id>']` from `spec.resources`, platform labels in `metadata.labels['…']`, schema fields in `parameters['…']`
+- **Functions**: `oc_omit()`, `oc_merge()`, `oc_generate_name()`, `oc_dns_label()`, `oc_hash()`, the standard functions (`has`, `size`, `int`, `string`, …), and the cel-go extensions OpenChoreo loads (`math.*`, `base64.*`, `lists.range`, `sets.*`, `optional.*`)
+- **Methods for the receiver's type**: list methods on lists, string methods on strings, map methods on maps, optional methods (`orValue`, `hasValue`, …) on optionals and `.?` selections
 
-**Configuration helpers**: `configurations.toContainerEnvFrom()`, `configurations.toVolumes()`, `configurations.toContainerVolumeMounts()`, `workload.toServicePorts()`, `dependencies.toContainerEnvs()`
+#### New documents
 
-**CEL builtins**: `has()`, `size()`, `math.greatest()`, `base64.encode()`, and all list/map methods (`.map()`, `.filter()`, `.exists()`, `.all()`, `.flatten()`, `.sort()`, `.join()`, `.transformList()`, `.transformMap()`, etc.)
-
-#### Bootstrap Completions
-
-- **Empty files** — scaffold templates (`oc-project`, `oc-component`, etc.)
-- **New files** — `apiVersion` and `kind` field suggestions to get started
-- **`kind:` field** — all 43 OpenChoreo CRD kinds (1.3, plus the 1.4 additions)
-- **`apiVersion:` field** — `openchoreo.dev/v1alpha1`
+- **Empty documents** (also after `---`): an `oc-<kind>` scaffold for every kind you write by hand, with the required spec fields and a namespace for namespaced kinds
+- **New files**: `apiVersion` and `kind` keys; **`kind:`** offers every OpenChoreo kind and **`apiVersion:`** `openchoreo.dev/v1alpha1`
 
 ### Schema Validation
 

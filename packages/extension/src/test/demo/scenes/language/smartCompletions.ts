@@ -48,13 +48,15 @@ export const smartCompletions: Scene = {
     await holdWithStill(demo, 'schema-keys', 700);
     await selectSuggestion(demo, 'componentType');
 
-    // A nested key and its enum values.
-    await typeAndAccept(demo, 'k', 'kind', 90);
+    // The reference fills in kind and name: pick the kind from its enum values.
+    await suggestion(demo, 'ClusterComponentType').waitFor();
+    await demo.pause(400);
     await selectSuggestion(demo, 'ClusterComponentType');
-    await newLine(demo, 4);
+    await demo.pause(300);
+    await demo.page.keyboard.press('Tab');
 
-    // Component types on the cluster, as workloadType/name.
-    await demo.type('name: ', 60);
+    // Component types of that kind on the cluster, as workloadType/name.
+    await demo.press('Control+Space');
     await suggestion(demo, 'deployment/service').waitFor();
     await demo.pause(300);
     await demo.mark('key', widget);

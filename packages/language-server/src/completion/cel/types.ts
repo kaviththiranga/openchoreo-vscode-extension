@@ -182,7 +182,8 @@ function returnType(returns: string | undefined, receiver: CelType): CelType {
 /** The kind of receiver a method table applies to. */
 export function receiverKind(t: CelType): 'list' | 'map' | 'string' | 'optional' | undefined {
   if (t.k === 'list') return 'list';
-  if (t.k === 'map' || t.k === 'schema' || t.k === 'object' || t.k === 'record') return 'map';
+  // Typed objects are maps at run time, but their fields are what matters: no map methods.
+  if (t.k === 'map') return 'map';
   if (t.k === 'optional') return 'optional';
   if (t.k === 'prim' && t.name === 'string') return 'string';
   return undefined;

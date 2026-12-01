@@ -100,6 +100,8 @@ export function getCompletionItems(
 
   const node = nodeAt(root, cursor.path, ctx.dynamic);
   if (cursor.mode === 'item') {
+    const listed = listedItems(cursor, ctx, edit);
+    if (listed.length) return listed;
     if (!node) return [];
     const n = normalize(node);
     return n.schema.properties ? keyItems(n, [], edit, '', ctx) : valueItems(n, cursor, ctx, edit);
@@ -290,8 +292,8 @@ const choice = (values: unknown[]) => `\${1|${values.map((v) => escapeSnippet(St
 
 /**
  * The text a key inserts. Objects open a block, lists start an item, booleans
- * and enums offer a choice, and small references ({kind, name}) fill in their
- * required fields. The editor indents later lines like the cursor's line.
+ * and enums offer a choice, and references ({kind, name}) fill in both. The
+ * editor indents later lines like the cursor's line.
  */
 function keySnippet(key: string, node: Node, ctx: Context): string {
   const s = node.schema;
@@ -301,15 +303,19 @@ function keySnippet(key: string, node: Node, ctx: Context): string {
   if (s.type === 'array') return `${key}:\n  - $0`;
   if (s.type === 'object' || s.properties || s.additionalProperties) {
     const props = s.properties ?? {};
-    // A {kind, name} reference: the kind decides which names are valid, so fill it in too.
+    // A {kind, name} reference: fill in both (the kind decides which names are valid) and any
+    // other required scalar. Other objects open an empty block.
     const isRef = !!props.kind && !!props.name;
-    const required = [...new Set([...(isRef ? ['kind', 'name'] : []), ...(s.required ?? [])])].filter((r) => props[r]);
+    const required = [...new Set(['kind', 'name', ...(s.required ?? [])])].filter((r) => props[r]);
     const scalar = (r: string) => { const t = normalize({ ...node, schema: props[r] }).schema; return t.type !== 'object' && t.type !== 'array' && !t.properties; };
-    if (required.length > 0 && required.length <= 3 && required.every(scalar)) {
+    if (isRef && required.length <= 3 && required.every(scalar)) {
       const body = required.map((r, i) => {
         const t = normalize({ ...node, schema: props[r] }).schema;
         if (t.enum?.length) return `  ${r}: \${${i + 1}|${t.enum.map((v) => escapeSnippet(String(v))).join(',')}|}`;
-        const names = t['x-openchoreo-ref'] ? refNames(t['x-openchoreo-ref'], ctx) : [];
+        // Offer the names as a choice only for a single-kind reference: with two kinds the
+        // names depend on the kind picked first, which the name's own completions follow.
+        const ref = t['x-openchoreo-ref'];
+        const names = ref && !ref.includes('+') ? refNames(ref, ctx) : [];
         return names.length && names.length <= 20 ? `  ${r}: \${${i + 1}|${names.map(escapeSnippet).join(',')}|}` : `  ${r}: $${i + 1}`;
       });
       return `${key}:\n${body.join('\n')}`;
@@ -408,6 +414,25 @@ function scopedValues(cursor: Cursor, ctx: Context, edit: Edit): CompletionItem[
     detail = rule.label;
   }
   return [...new Set(names ?? [])].map((name) => ({ label: name, kind: CompletionItemKind.Reference, detail, textEdit: edit(name), sortText: `0${name}` }));
+}
+
+/** `*` and `<resource>:*` patterns over a list of `<resource>:<verb>` actions. */
+const wildcards = (actions: string[]) => ['*', ...new Set(actions.map((a) => a.split(':')[0]).map((r) => `${r}:*`))];
+
+/** Scalar lists whose items name something from the cluster. */
+const LISTED: Array<{ kinds: string[]; path: RegExp; ref: string; label: string; extra?: (names: string[]) => string[] }> = [
+  { kinds: ['AuthzRole', 'ClusterAuthzRole'], path: /^spec\.actions\.\[\]$/, ref: 'AuthzAction', label: 'action', extra: wildcards },
+  { kinds: ['AuthzRoleBinding', 'ClusterAuthzRoleBinding'], path: /^spec\.roleMappings\.\[\]\.conditions\.\[\]\.actions\.\[\]$/, ref: 'AuthzAction', label: 'action', extra: wildcards },
+];
+
+function listedItems(cursor: Cursor, ctx: Context, edit: Edit): CompletionItem[] {
+  const rule = LISTED.find((r) => r.kinds.includes(ctx.kind) && r.path.test(cursor.path.join('.')));
+  const names = rule ? ctx.names[rule.ref] : undefined;
+  if (!rule || !names?.length) return [];
+  return [
+    ...names.map((name) => ({ label: name, kind: CompletionItemKind.Reference, detail: rule.label, textEdit: edit(name), sortText: `0${name}` })),
+    ...(rule.extra?.(names) ?? []).map((name) => ({ label: name, kind: CompletionItemKind.Value, detail: 'wildcard', textEdit: edit(name), sortText: `1${name}` })),
+  ];
 }
 
 // ---------------------------------------------------------------------------

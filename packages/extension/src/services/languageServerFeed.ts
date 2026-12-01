@@ -118,6 +118,10 @@ export async function pushResourceNames(
           }
         }
       })(),
+      // Authorization actions for roles (spec.actions) and binding conditions.
+      client.GET('/api/v1/authz/actions').then((r) => {
+        if (Array.isArray(r.data)) resources.AuthzAction = r.data.map((a) => a.name).filter((n): n is string => !!n);
+      }),
       client.GET('/api/v1/namespaces').then((r) => {
         if (r.data) resources['Namespace'] = (r.data.items ?? []).map(itemName).filter((n): n is string => !!n);
       }),

@@ -36,6 +36,7 @@ const resourceNames: Record<string, string[]> = {
   SecretReference: ['git-token', 'db-creds'],
   'SecretReferenceKey:db-creds': ['username', 'password'],
   'Endpoint:api': ['http', 'grpc'],
+  AuthzAction: ['component:view', 'component:create', 'project:view'],
 };
 
 const object = (properties: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ type: 'object', properties, ...extra });
@@ -217,9 +218,10 @@ describe('keys from the schema', () => {
     expect(inserted(I(yaml('ComponentType', 'spec:', '  resources:', '    - id: x', '      |'), 'includeWhen'))).toBe('includeWhen: \\${$1}');
   });
 
-  it('a reference key offers the names it can take', () => {
-    const snippet = inserted(I(yaml('Environment', 'spec:', '  |'), 'dataPlaneRef'));
-    expect(snippet).toMatch(/^dataPlaneRef:\n {2}kind: \$\{1\|DataPlane,ClusterDataPlane\|\}\n {2}name: \$\{2\|local-dp,default\|\}$/);
+  it('a reference key fills in kind and name, with the names when there is one kind', () => {
+    // Two kinds: the name's completions follow the kind picked first.
+    expect(inserted(I(yaml('Environment', 'spec:', '  |'), 'dataPlaneRef'))).toBe('dataPlaneRef:\n  kind: ${1|DataPlane,ClusterDataPlane|}\n  name: $2');
+    expect(inserted(I(yaml('Project', 'spec:', '  |'), 'deploymentPipelineRef'))).toMatch(/name: \$\{2\|standard\|\}$/);
   });
 });
 
@@ -284,6 +286,16 @@ describe('resource names', () => {
   it('names declared in the same file', () => {
     const text = [yaml('Environment', 'spec:', '  dataPlaneRef: {kind: ClusterDataPlane, name: default}').replace('name: test', 'name: qa'), '---', yaml('ReleaseBinding', 'spec:', '  environment: |')].join('\n');
     expect(L(text)).toEqual(['development', 'staging', 'qa']);
+  });
+});
+
+describe('authorization actions', () => {
+  it('actions of a role, with wildcards', () => {
+    expect(L(yaml('ClusterAuthzRole', 'spec:', '  actions:', '    - |'))).toEqual(['component:view', 'component:create', 'project:view', '*', 'component:*', 'project:*']);
+  });
+
+  it('actions of a binding condition', () => {
+    expect(L(yaml('AuthzRoleBinding', 'spec:', '  roleMappings:', '    - roleRef: {kind: AuthzRole, name: viewer}', '      conditions:', '        - actions:', '            - |'))).toContain('component:view');
   });
 });
 

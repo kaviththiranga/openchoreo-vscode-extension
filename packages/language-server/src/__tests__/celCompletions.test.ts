@@ -164,6 +164,10 @@ describe('CEL members', () => {
     expect(labels(componentType('${configurations.configs.|}'))).not.toContain('toVolumes');
   });
 
+  it('fields only, no map methods, on typed objects', () => {
+    expect(labels(componentType('${configurations.toConfigFileList().map(f, f.|)}'))).not.toContain('exists');
+  });
+
   it('macro results: elements of toConfigFileList()', () => {
     expect(labels(componentType('${configurations.toConfigFileList().map(f, f.|)}'))).toEqual(expect.arrayContaining(['name', 'mountPath', 'value', 'resourceName', 'remoteRef']));
   });
@@ -285,7 +289,7 @@ describe('CEL scopes from the template', () => {
   });
 
   it('forEach over a map: the variable is a {key, value} entry', () => {
-    expect(labels(forEach('${parameters.labels}', '${it.|}')).slice(0, 2)).toEqual(['key', 'value']);
+    expect(labels(forEach('${parameters.labels}', '${it.|}'))).toEqual(['key', 'value']);
     expect(labels(forEach('${workload.endpoints}', '${it.value.|}'))).toContain('port');
   });
 

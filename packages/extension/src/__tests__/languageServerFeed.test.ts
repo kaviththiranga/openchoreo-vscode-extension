@@ -80,6 +80,7 @@ describe('cluster completion feeds', () => {
       if (path.endsWith('/resources')) return list({ metadata: { name: 'db' }, spec: { owner: { projectName: 'shop' }, type: { kind: 'ClusterResourceType', name: 'postgres' } } });
       if (path.endsWith('/workloads')) return list({ metadata: { name: 'api-workload' }, spec: { owner: { componentName: 'api' }, endpoints: { http: {}, grpc: {} } } });
       if (path.endsWith('/secretreferences')) return list({ metadata: { name: 'db-creds' }, spec: { data: [{ secretKey: 'username' }, { secretKey: 'password' }] } });
+      if (path === '/api/v1/authz/actions') return { data: [{ name: 'component:view', lowestScope: 'component' }, { name: 'project:view', lowestScope: 'project' }] } as never;
       return get(path);
     });
     await pushResourceNames(f.client, f.manager, f.auth, () => true, undefined, undefined, { details: true });
@@ -87,7 +88,7 @@ describe('cluster completion feeds', () => {
     expect(names).toMatchObject({
       'Component:shop': ['api'], 'ProjectRelease:shop': ['shop-1'], 'ResourceRelease:db': ['db-1'], 'Resource:shop': ['db'],
       'Endpoint:api': ['http', 'grpc'], 'SecretReferenceKey:db-creds': ['username', 'password'],
-      Resource: ['db'], SecretReference: ['db-creds'],
+      Resource: ['db'], SecretReference: ['db-creds'], AuthzAction: ['component:view', 'project:view'],
     });
     expect(f.sendNotification).toHaveBeenCalledWith('openchoreo/updateResourceDetails', {
       components: { api: { project: 'shop', componentType: { kind: 'ClusterComponentType', name: 'deployment/service' },

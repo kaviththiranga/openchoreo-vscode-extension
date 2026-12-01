@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Completions, much deeper** (bundled language server):
+  - CEL completions generated from OpenChoreo v1.3.3's template contexts: variables per kind, typed fields, helper macros with result types, lambda and `forEach` variables, `resource` / `applied` / `externalRefs` where they apply, keys in `['…']`, and methods by type
+  - Keys and values through list items, maps (`endpoints.<name>`), `$ref`s and `allOf`/`anyOf`/`oneOf`; whole typed values replaced (`deployment/service`), `{kind, name}` references filled in
+  - Parameters and environment configs from the referenced type, workflow or trait for Components, WorkflowRuns, embedded traits, Projects, Resources and all three kinds of release binding; JSON Schema keywords in `openAPIV3Schema`
+  - Names from the cluster and the same file, scoped where it matters: releases of the binding's component, components of the project, endpoints of a dependency, keys of a SecretReference, authorization actions
+  - Scaffolds for every kind you write by hand
+- More references are checked and completed: role bindings, WorkflowRun workflows, project and resource release bindings, secret references; a `kind` next to a name narrows the check to that kind, and names given as `${…}` are not checked
+
 ## 0.4.0 — 2026-11-28
 
 For OpenChoreo 1.3.x: the API client, the `occ` it downloads (v1.3.3) and the CRD schemas target 1.3.3, and every API route and `occ` command the new features use is in 1.3.3. Also works with 1.4 milestone control planes; YAML using fields new in 1.4 gets "Unknown property" warnings until the 1.4 release.
