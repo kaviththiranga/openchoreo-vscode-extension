@@ -546,6 +546,10 @@ export const REFERENCE_TARGET_KINDS: readonly string[] = [
   'ClusterWorkflowPlane',
   'ObservabilityPlane',
   'ClusterObservabilityPlane',
+  'Resource',
+  'SecretReference',
+  'AuthzRole',
+  'ClusterAuthzRole',
 ];
 
 /**

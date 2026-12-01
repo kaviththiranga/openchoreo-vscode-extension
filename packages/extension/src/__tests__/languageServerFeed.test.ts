@@ -65,6 +65,41 @@ describe('cluster completion feeds', () => {
     expect(names.ClusterComponentType).toEqual(['deployment/service', 'cronjob/scheduled-task', 'deployment/repo-type']);
     expect(names.Trait).toEqual(['service']);
   });
+  it('scopes names by the field that selects them, and sends details only when asked', async () => {
+    const f = fixture();
+    const get = f.api.GET.getMockImplementation()!;
+    const list = (...items: unknown[]) => ({ data: { items } }) as never;
+    f.api.GET.mockImplementation(async path => {
+      if (path.endsWith('/components')) return list(
+        { metadata: { name: 'api' }, spec: { owner: { projectName: 'shop' }, componentType: { kind: 'ClusterComponentType', name: 'deployment/service' },
+          workflow: { kind: 'ClusterWorkflow', name: 'dockerfile-builder' }, traits: [{ kind: 'ClusterTrait', name: 'storage', instanceName: 'data' }] } },
+      );
+      if (path.endsWith('/projects')) return list({ metadata: { name: 'shop' }, spec: { type: { kind: 'ClusterProjectType', name: 'default' } } });
+      if (path.endsWith('/projectreleases')) return list({ metadata: { name: 'shop-1' }, spec: { owner: { projectName: 'shop' } } });
+      if (path.endsWith('/resourcereleases')) return list({ metadata: { name: 'db-1' }, spec: { owner: { projectName: 'shop', resourceName: 'db' } } });
+      if (path.endsWith('/resources')) return list({ metadata: { name: 'db' }, spec: { owner: { projectName: 'shop' }, type: { kind: 'ClusterResourceType', name: 'postgres' } } });
+      if (path.endsWith('/workloads')) return list({ metadata: { name: 'api-workload' }, spec: { owner: { componentName: 'api' }, endpoints: { http: {}, grpc: {} } } });
+      if (path.endsWith('/secretreferences')) return list({ metadata: { name: 'db-creds' }, spec: { data: [{ secretKey: 'username' }, { secretKey: 'password' }] } });
+      return get(path);
+    });
+    await pushResourceNames(f.client, f.manager, f.auth, () => true, undefined, undefined, { details: true });
+    const names = f.sendNotification.mock.calls.find(([method]) => method === 'openchoreo/updateResources')?.[1] as Record<string, string[]>;
+    expect(names).toMatchObject({
+      'Component:shop': ['api'], 'ProjectRelease:shop': ['shop-1'], 'ResourceRelease:db': ['db-1'], 'Resource:shop': ['db'],
+      'Endpoint:api': ['http', 'grpc'], 'SecretReferenceKey:db-creds': ['username', 'password'],
+      Resource: ['db'], SecretReference: ['db-creds'],
+    });
+    expect(f.sendNotification).toHaveBeenCalledWith('openchoreo/updateResourceDetails', {
+      components: { api: { project: 'shop', componentType: { kind: 'ClusterComponentType', name: 'deployment/service' },
+        workflow: { kind: 'ClusterWorkflow', name: 'dockerfile-builder' }, traits: [{ kind: 'ClusterTrait', name: 'storage', instanceName: 'data' }] } },
+      projects: { shop: { type: { kind: 'ClusterProjectType', name: 'default' } } },
+      resources: { db: { project: 'shop', type: { kind: 'ClusterResourceType', name: 'postgres' } } },
+    });
+
+    f.sendNotification.mockClear();
+    await pushResourceNames(f.client, f.manager, f.auth);
+    expect(f.sendNotification.mock.calls.map(([method]) => method)).not.toContain('openchoreo/updateResourceDetails');
+  });
   it.each([pushResourceNames, pushResourceSchemas])('discards results fetched for an obsolete context', async push => {
     const f = fixture();
     let current = true;

@@ -1,53 +1,57 @@
 // Copyright 2026 The OpenChoreo Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-  CompletionItem,
-  CompletionItemKind,
-  Position,
-  InsertTextFormat,
-} from 'vscode-languageserver/node';
-import { TextDocument } from 'vscode-languageserver-textdocument';
-import { parseDocument, isMap, isScalar, isPair, isSeq, YAMLMap, Scalar, Node } from 'yaml';
-import type { JsonSchema } from '../schemas/schemaLoader';
-import { OPENCHOREO_CRD_KINDS, type CrdKind } from '../validation/crdDetector';
-import { getCelCompletions } from './cel';
-
-/** Common OpenChoreo labels offered as key completions inside metadata.labels. */
-const COMMON_LABELS = [
-  'openchoreo.dev/project',
-  'openchoreo.dev/component',
-  'openchoreo.dev/environment',
-  'app.kubernetes.io/name',
-  'app.kubernetes.io/part-of',
-  'app.kubernetes.io/managed-by',
-];
-
-/** Common OpenChoreo annotations offered as key completions inside metadata.annotations. */
-const COMMON_ANNOTATIONS = [
-  'openchoreo.dev/description',
-];
-
-/** CRD scaffold templates offered when the document is empty. */
-const SCAFFOLD_KINDS = [
-  'Project', 'Component', 'ComponentType', 'Trait', 'Environment',
-  'DataPlane', 'Workflow', 'Workload', 'DeploymentPipeline', 'SecretReference',
-];
-
 /**
- * Provide completion items based on the current cursor position
- * and the CRD's JSON Schema.
+ * Completions for OpenChoreo YAML: keys and values from the CRD schemas,
+ * sections whose schema comes from another resource (parameters, environment
+ * configs), names of resources from the cluster and the same file, CEL inside
+ * `${…}`, and scaffolds for new documents.
  */
-/** Cached resource schemas from the extension (ComponentType/Trait openAPIV3Schema). */
+import { CompletionItem, CompletionItemKind, InsertTextFormat, MarkupKind, Position, TextEdit } from 'vscode-languageserver/node';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import { isMap, isSeq, parseDocument, type Node as YamlNode } from 'yaml';
+import type { JsonSchema, CrdSchemaMap } from '../schemas/schemaLoader';
+import { OPENCHOREO_CRD_KINDS } from '../validation/crdDetector';
+import { isolatedDocuments } from '../documents';
+import { getCelCompletions } from './cel';
+import { ITEM, readCursor, type Cursor, type PathSegment } from './cursor';
+import { nodeAt, normalize, type DynamicContext, type Node, type ResourceDetails, type Schema } from './schemaWalk';
+
+export type { ResourceDetails } from './schemaWalk';
+
+/** Cached resource schemas from the extension (parameters / environmentConfigs openAPIV3Schema by kind and name). */
 export type ResourceSchemaCache = Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
 
 /** Live data and the whole file, for completions that look beyond the schema. */
 export interface CompletionData {
   resourceNames?: Record<string, string[]>;
   resourceSchemas?: ResourceSchemaCache;
+  /** Components, projects and resources with the references completions follow. */
+  details?: ResourceDetails;
+  /** Every CRD schema, for scaffolds of new documents. */
+  schemas?: CrdSchemaMap;
   /** The whole file, when `document` is one of its YAML documents. */
   file?: TextDocument;
 }
+
+const API_VERSION = 'openchoreo.dev/v1alpha1';
+
+/** Common labels and annotations offered as keys in metadata.labels / metadata.annotations. */
+const COMMON_KEYS: Record<'labels' | 'annotations', Array<{ key: string; doc: string }>> = {
+  labels: [
+    { key: 'openchoreo.dev/name', doc: 'The resource name, as OpenChoreo samples label it.' },
+    { key: 'openchoreo.dev/project', doc: 'The project the resource belongs to.' },
+    { key: 'openchoreo.dev/component', doc: 'The component the resource belongs to.' },
+    { key: 'openchoreo.dev/environment', doc: 'The environment the resource belongs to.' },
+    { key: 'app.kubernetes.io/name', doc: 'Kubernetes recommended label: the application name.' },
+    { key: 'app.kubernetes.io/part-of', doc: 'Kubernetes recommended label: the higher-level application.' },
+    { key: 'app.kubernetes.io/managed-by', doc: 'Kubernetes recommended label: the tool managing the resource.' },
+  ],
+  annotations: [
+    { key: 'openchoreo.dev/display-name', doc: 'The name shown in the portal and the sidebar.' },
+    { key: 'openchoreo.dev/description', doc: 'A description shown in the portal.' },
+  ],
+};
 
 export function getCompletionItems(
   document: TextDocument,
@@ -58,721 +62,406 @@ export function getCompletionItems(
   resourceSchemas: ResourceSchemaCache = {},
   data: CompletionData = {},
 ): CompletionItem[] {
-  void data;
   const text = document.getText();
   const lines = text.split('\n');
-  const currentLine = lines[position.line] ?? '';
 
   // Inside a ${...} CEL expression (which may span lines).
   const cel = getCelCompletions(document, document.offsetAt(position), crdKind);
   if (cel) return cel;
 
-  // Empty document → offer CRD scaffold completions
-  if (text.trim() === '' || (lines.length <= 2 && text.trim().length < 5)) {
-    return getScaffoldCompletions();
+  const cursor = readCursor(lines, position.line, position.character);
+  const range = { start: Position.create(position.line, cursor.start), end: position };
+  const edit = (newText: string) => TextEdit.replace(range, newText);
+
+  // A new document: scaffolds, or apiVersion / kind to start one.
+  if (!/^\s*(apiVersion|kind)\s*:/m.test(text)) {
+    return cursor.mode === 'key' && cursor.path.length === 0 ? [...scaffolds(data.schemas, edit), ...bootstrap(text, edit)] : [];
   }
-
-  // If no schema matched (not a recognized CRD yet), offer apiVersion/kind bootstrap
-  if (!schema) {
-    return getBootstrapCompletions(text, currentLine, position);
+  if (cursor.mode === 'value' && cursor.path.length === 1) {
+    if (cursor.key === 'kind') return OPENCHOREO_CRD_KINDS.map((k) => ({ label: k, kind: CompletionItemKind.EnumMember, detail: 'OpenChoreo kind', textEdit: edit(k) }));
+    if (cursor.key === 'apiVersion') return [{ label: API_VERSION, kind: CompletionItemKind.Value, detail: 'OpenChoreo API version', textEdit: edit(API_VERSION) }];
   }
+  if (!schema) return cursor.mode === 'key' && cursor.path.length === 0 ? bootstrap(text, edit) : [];
 
-  const firstNonSpace = currentLine.search(/\S/);
-  const indent = firstNonSpace < 0 ? position.character : firstNonSpace;
+  const ctx = dynamicContext(document, position, crdKind ?? '', resourceNames, resourceSchemas, data);
+  const root: Node = { schema: schema as Schema, root: schema as Schema };
 
-  const yamlPath = resolveYamlPath(lines, position.line, indent);
-
-  // Collect existing sibling keys at the cursor's indentation level
-  const existingKeys = getExistingKeys(lines, position.line, indent);
-
-  // Special: inside metadata.labels or metadata.annotations → offer common keys
-  if (yamlPath.length >= 2) {
-    const parent = yamlPath.slice(-1)[0];
-    const grandparent = yamlPath.slice(-2)[0];
-    if (grandparent === 'metadata' && (parent === 'labels' || parent === 'annotations')) {
-      const colonIndex = currentLine.indexOf(':');
-      if (colonIndex < 0 || position.character <= colonIndex) {
-        return getLabelAnnotationKeyCompletions(parent);
-      }
+  if (cursor.mode === 'key') {
+    if (cursor.path.length === 2 && cursor.path[0] === 'metadata' && (cursor.path[1] === 'labels' || cursor.path[1] === 'annotations')) {
+      return commonKeys(cursor.path[1], cursor, edit);
     }
+    const node = nodeAt(root, cursor.path, ctx.dynamic);
+    if (!node) return [];
+    const n = normalize(node).schema;
+    // At the level of a list: start a new item.
+    if (n.type === 'array' && n.items) return keyItems(normalize({ ...node, schema: n.items }), [], edit, '- ', ctx);
+    return keyItems(node, cursor.siblings.map((s) => s.key), edit, '', ctx, cursor.path.length === 0);
   }
 
-  const contextSchema = resolveSchemaAtPath(schema, yamlPath);
+  const node = nodeAt(root, cursor.path, ctx.dynamic);
+  if (cursor.mode === 'item') {
+    if (!node) return [];
+    const n = normalize(node);
+    return n.schema.properties ? keyItems(n, [], edit, '', ctx) : valueItems(n, cursor, ctx, edit);
+  }
+  const values = node ? valueItems(normalize(node), cursor, ctx, edit) : [];
+  const scoped = scopedValues(cursor, ctx, edit);
+  // Scoped names replace the schema's unscoped list of the same kind.
+  if (scoped.length) return [...scoped, ...values.filter((v) => v.kind !== CompletionItemKind.Reference && !scoped.some((o) => o.label === v.label))];
+  return values;
+}
 
-  // Check if we're completing a value (after ":") or a key
-  const colonIndex = currentLine.indexOf(':');
-  if (colonIndex >= 0 && position.character > colonIndex && contextSchema) {
-    const keyMatch = currentLine.match(/^\s*(?:-\s+)?(\w[\w.-]*):/);
-    if (keyMatch) {
-      const fieldName = keyMatch[1];
+// ---------------------------------------------------------------------------
+// Context: the document as data, same-file resources, live names and schemas
 
-      // Special: kind field at root level → offer all CRD kinds
-      if (fieldName === 'kind' && yamlPath.length === 0) {
-        return getKindCompletions();
+interface Context {
+  kind: string;
+  names: Record<string, string[]>;
+  doc: Record<string, unknown>;
+  dynamic: DynamicContext;
+}
+
+function dynamicContext(
+  document: TextDocument, position: Position, kind: string,
+  liveNames: Record<string, string[]>, resourceSchemas: ResourceSchemaCache, data: CompletionData,
+): Context {
+  const text = document.getText();
+  const offset = document.offsetAt(position);
+  let parsed: ReturnType<typeof parseDocument> | undefined;
+  let doc: Record<string, unknown> = {};
+  try {
+    parsed = parseDocument(text);
+    const js = parsed.toJS({ maxAliasCount: 50 });
+    if (js && typeof js === 'object') doc = js as Record<string, unknown>;
+  } catch { /* half-typed: no data */ }
+
+  const file = sameFile(data.file ?? document);
+  const names: Record<string, string[]> = { ...liveNames };
+  for (const [k, v] of Object.entries(file.names)) names[k] = [...new Set([...(names[k] ?? []), ...v])];
+  const details: ResourceDetails = {
+    components: { ...data.details?.components, ...file.details.components },
+    projects: { ...data.details?.projects, ...file.details.projects },
+    resources: { ...data.details?.resources, ...file.details.resources },
+  };
+
+  const sectionOf = (k: string, name: string, section: 'parameters' | 'environmentConfigs') =>
+    (file.types[k]?.[name]?.[section] ?? resourceSchemas[k]?.[name]?.[section]) as Schema | undefined;
+
+  const dynamic: DynamicContext = {
+    kind,
+    doc,
+    details,
+    itemAt: (path) => itemAt(parsed, path, offset),
+    typeSchema: (kinds, name, section) => {
+      for (const k of kinds) {
+        const s = sectionOf(k, name, section);
+        if (s && typeof s === 'object') return { schema: s, root: s, source: `${k} ${name}` };
       }
-
-      // Special: apiVersion field → offer known API versions
-      if (fieldName === 'apiVersion' && yamlPath.length === 0) {
-        return [
-          {
-            label: 'openchoreo.dev/v1alpha1',
-            kind: CompletionItemKind.Value,
-            detail: 'OpenChoreo API version',
-          },
-        ];
-      }
-
-      // Special: ReleaseBinding releaseName → component-scoped release names
-      if (crdKind === 'ReleaseBinding' && fieldName === 'releaseName') {
-        try {
-          const doc = parseDocument(text, { keepSourceTokens: false });
-          if (doc.contents && isMap(doc.contents)) {
-            const compName = extractFieldValue(doc.contents, ['spec', 'owner', 'componentName']);
-            if (compName) {
-              const releaseNames = resourceNames[`ComponentRelease:${compName}`] ?? [];
-              return releaseNames.map((name: string) => ({
-                label: name,
-                kind: CompletionItemKind.Reference,
-                detail: `ComponentRelease (${compName})`,
-              }));
-            }
-          }
-        } catch { /* non-fatal */ }
-      }
-
-      // Look up field in context schema properties, or in array items properties
-      const props = contextSchema.properties ??
-        (contextSchema.type === 'array' && contextSchema.items?.properties
-          ? contextSchema.items.properties : undefined);
-      if (props) {
-        const fieldSchema = props[fieldName];
-        if (fieldSchema) {
-          return getValueCompletions(fieldSchema, resourceNames);
+      return undefined;
+    },
+    mergedSchemas: (kinds, section) => {
+      const properties: Record<string, Schema> = {};
+      const defs: Record<string, Schema> = {};
+      for (const k of kinds) {
+        for (const name of new Set([...Object.keys(resourceSchemas[k] ?? {}), ...Object.keys(file.types[k] ?? {})])) {
+          const s = sectionOf(k, name, section);
+          if (!s || typeof s !== 'object') continue;
+          for (const [p, v] of Object.entries(s.properties ?? {})) properties[p] ??= v;
+          Object.assign(defs, s.$defs ?? {});
         }
       }
-    }
-    return [];
-  }
-
-  // Cross-document completions: Component spec.parameters, spec.traits[].parameters,
-  // ReleaseBinding componentTypeEnvironmentConfigs, etc.
-  // Try these even when contextSchema is null (schema path unresolved for dynamic fields)
-  if (crdKind) {
-    const crossDocItems = getCrossDocumentCompletions(
-      text, yamlPath, crdKind, resourceSchemas, existingKeys, document.offsetAt(position),
-    );
-    // Note: crossDocItems may be empty if path doesn't match or schema not found
-    if (crossDocItems.length > 0) {
-      return crossDocItems;
-    }
-  }
-
-  // Key completion — if context is an array, offer properties from items schema
-  if (!contextSchema) return [];
-  const keySchema = (contextSchema.type === 'array' && contextSchema.items?.properties)
-    ? contextSchema.items
-    : contextSchema;
-  return getPropertyCompletions(keySchema, existingKeys, yamlPath.length === 0);
+      if (!Object.keys(properties).length) return undefined;
+      const schema: Schema = { type: 'object', properties, $defs: defs };
+      return { schema, root: schema, source: `any ${kinds.join(' or ')}` };
+    },
+  };
+  return { kind, names, doc, dynamic };
 }
 
-/**
- * Bootstrap completions for files that don't yet have a recognized CRD.
- * Offers apiVersion and kind to get started.
- */
-function getBootstrapCompletions(
-  text: string,
-  currentLine: string,
-  position: Position,
-): CompletionItem[] {
+/** The data of the list item on `path` (its last `[]`) that holds the offset. */
+function itemAt(parsed: ReturnType<typeof parseDocument> | undefined, path: PathSegment[], offset: number): Record<string, unknown> | undefined {
+  if (!parsed) return undefined;
+  const last = path.lastIndexOf(ITEM);
+  if (last < 0) return undefined;
+  let node = parsed.contents as YamlNode | null;
+  for (let i = 0; i <= last && node; i++) {
+    const seg = path[i];
+    if (seg === ITEM) {
+      if (!isSeq(node)) return undefined;
+      // The last item starting before the cursor (a half-typed line can sit past its parsed end).
+      let found: YamlNode | null = null;
+      for (const item of node.items as YamlNode[]) if (item?.range && item.range[0] <= offset) found = item;
+      node = found;
+    } else {
+      node = isMap(node) ? (node.get(seg, true) as YamlNode | null) : null;
+    }
+  }
+  const js = node && isMap(node) ? node.toJS(parsed) : undefined;
+  return js && typeof js === 'object' ? (js as Record<string, unknown>) : undefined;
+}
+
+interface SameFile {
+  names: Record<string, string[]>;
+  types: Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
+  details: Required<ResourceDetails>;
+}
+
+/** Resources declared in the file's other documents: names, type schemas and references. */
+function sameFile(file: TextDocument): SameFile {
+  const out: SameFile = { names: {}, types: {}, details: { components: {}, projects: {}, resources: {} } };
+  for (const { document, kind } of isolatedDocuments(file)) {
+    if (!kind) continue;
+    let res: Record<string, unknown> | undefined;
+    try { res = parseDocument(document.getText()).toJS() as Record<string, unknown>; } catch { continue; }
+    const name = (res?.metadata as { name?: unknown } | undefined)?.name;
+    if (typeof name !== 'string' || !name) continue;
+    const spec = (res?.spec ?? {}) as Record<string, unknown>;
+    const workloadType = typeof spec.workloadType === 'string' ? spec.workloadType : undefined;
+    // References name component types as <workloadType>/<name>.
+    const ref = (kind === 'ComponentType' || kind === 'ClusterComponentType') && workloadType ? `${workloadType}/${name}` : name;
+    (out.names[kind] ??= []).push(ref);
+    const section = (s: unknown) => (s as { openAPIV3Schema?: unknown } | undefined)?.openAPIV3Schema;
+    if (spec.parameters !== undefined || spec.environmentConfigs !== undefined) {
+      (out.types[kind] ??= {})[name] = { parameters: section(spec.parameters), environmentConfigs: section(spec.environmentConfigs) };
+    }
+    const owner = (spec.owner ?? {}) as Record<string, unknown>;
+    const reference = (v: unknown) => (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string' ? (v as { kind?: string; name: string }) : undefined);
+    if (kind === 'Component') {
+      out.details.components[name] = {
+        project: typeof owner.projectName === 'string' ? owner.projectName : undefined,
+        componentType: reference(spec.componentType),
+        workflow: reference(spec.workflow),
+        traits: Array.isArray(spec.traits) ? spec.traits.filter((t) => reference(t)) as Array<{ kind?: string; name: string; instanceName?: string }> : [],
+      };
+      if (typeof owner.projectName === 'string') (out.names[`Component:${owner.projectName}`] ??= []).push(name);
+    }
+    if (kind === 'Project') out.details.projects[name] = { type: reference(spec.type) };
+    if (kind === 'Resource') out.details.resources[name] = { project: typeof owner.projectName === 'string' ? owner.projectName : undefined, type: reference(spec.type) };
+    if (kind === 'Workload' && typeof owner.componentName === 'string' && spec.endpoints && typeof spec.endpoints === 'object') {
+      (out.names[`Endpoint:${owner.componentName}`] ??= []).push(...Object.keys(spec.endpoints as object));
+    }
+    if (kind === 'SecretReference' && Array.isArray(spec.data)) {
+      out.names[`SecretReferenceKey:${name}`] = spec.data.flatMap((d) => (typeof d?.secretKey === 'string' ? [d.secretKey] : []));
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Keys
+
+type Edit = (text: string) => TextEdit;
+
+function keyItems(node: Node, existing: string[], edit: Edit, prefix: string, ctx: Context, root = false): CompletionItem[] {
+  const { schema } = normalize(node);
+  const required = new Set(schema.required ?? []);
   const items: CompletionItem[] = [];
-  const colonIndex = currentLine.indexOf(':');
-
-  // If we're after a colon on a kind: line, offer CRD kinds
-  if (colonIndex >= 0 && position.character > colonIndex) {
-    const keyMatch = currentLine.match(/^\s*kind\s*:/);
-    if (keyMatch) {
-      return getKindCompletions();
-    }
-    const apiMatch = currentLine.match(/^\s*apiVersion\s*:/);
-    if (apiMatch) {
-      return [
-        {
-          label: 'openchoreo.dev/v1alpha1',
-          kind: CompletionItemKind.Value,
-          detail: 'OpenChoreo API version',
-        },
-      ];
-    }
-    return [];
-  }
-
-  // Key completions: offer apiVersion and kind if not present
-  if (!text.includes('apiVersion:')) {
+  for (const [key, prop] of Object.entries(schema.properties ?? {})) {
+    if (existing.includes(key)) continue;
+    if (root && key === 'status') continue;
+    const p = normalize({ ...node, schema: prop });
     items.push({
-      label: 'apiVersion',
-      kind: CompletionItemKind.Property,
-      detail: 'string',
-      insertTextFormat: InsertTextFormat.Snippet,
-      insertText: 'apiVersion: openchoreo.dev/v1alpha1',
-    });
-  }
-  if (!text.includes('kind:')) {
-    items.push({
-      label: 'kind',
-      kind: CompletionItemKind.Property,
-      detail: 'string',
-      insertTextFormat: InsertTextFormat.Snippet,
-      insertText: `kind: \${1|${OPENCHOREO_CRD_KINDS.join(',')}|}`,
-    });
-  }
-
-  return items;
-}
-
-/**
- * Offer all OpenChoreo CRD kinds as value completions.
- */
-function getKindCompletions(): CompletionItem[] {
-  return OPENCHOREO_CRD_KINDS.map((kind) => ({
-    label: kind,
-    kind: CompletionItemKind.EnumMember,
-    detail: 'OpenChoreo CRD',
-  }));
-}
-
-/**
- * Scaffold completions for empty documents — full CRD templates.
- */
-function getScaffoldCompletions(): CompletionItem[] {
-  return SCAFFOLD_KINDS.map((kind) => ({
-    label: `oc-${kind.toLowerCase()}`,
-    kind: CompletionItemKind.Snippet,
-    detail: `OpenChoreo ${kind} scaffold`,
-    documentation: `Scaffold a new ${kind} resource`,
-    insertTextFormat: InsertTextFormat.Snippet,
-    insertText: [
-      `apiVersion: openchoreo.dev/v1alpha1`,
-      `kind: ${kind}`,
-      `metadata:`,
-      `  name: \${1:my-${kind.toLowerCase()}}`,
-      `  namespace: \${2:default}`,
-      `spec:`,
-      `  $0`,
-    ].join('\n'),
-    sortText: '0', // Show at top
-  }));
-}
-
-/**
- * Common label/annotation key completions.
- */
-function getLabelAnnotationKeyCompletions(
-  section: string,
-): CompletionItem[] {
-  const keys = section === 'labels' ? COMMON_LABELS : COMMON_ANNOTATIONS;
-  return keys.map((key) => ({
-    label: key,
-    kind: CompletionItemKind.Property,
-    detail: section === 'labels' ? 'Common label' : 'Common annotation',
-    insertTextFormat: InsertTextFormat.Snippet,
-    insertText: `${key}: $0`,
-  }));
-}
-
-function getPropertyCompletions(
-  schema: JsonSchema,
-  existingKeys: Set<string> = new Set(),
-  isRoot = false,
-): CompletionItem[] {
-  if (!schema.properties) {
-    return [];
-  }
-
-  const items: CompletionItem[] = [];
-
-  for (const [key, propSchema] of Object.entries(schema.properties)) {
-    // Skip the root's standard k8s fields — they're handled separately
-    if (isRoot && ['apiVersion', 'kind', 'metadata', 'status'].includes(key)) {
-      continue;
-    }
-
-    // Skip properties already defined at this level
-    if (existingKeys.has(key)) {
-      continue;
-    }
-
-    const item: CompletionItem = {
       label: key,
       kind: CompletionItemKind.Property,
-      detail: formatSchemaType(propSchema),
-      documentation: propSchema.description,
+      detail: typeLabel(p.schema) + (required.has(key) ? ' (required)' : ''),
+      documentation: docOf(p.schema, node.source),
       insertTextFormat: InsertTextFormat.Snippet,
-    };
-
-    // Generate smart insert text based on type
-    // The editor indents a snippet's later lines like the cursor's line.
-    if (propSchema.type === 'object' && propSchema.properties) {
-      item.insertText = `${key}:\n  $0`;
-    } else if (propSchema.type === 'array') {
-      item.insertText = `${key}:\n  - $0`;
-    } else if (propSchema.type === 'boolean') {
-      item.insertText = `${key}: \${1|true,false|}`;
-    } else if (propSchema.enum) {
-      const enumValues = propSchema.enum.join(',');
-      item.insertText = `${key}: \${1|${enumValues}|}`;
-    } else {
-      item.insertText = `${key}: $0`;
-    }
-
-    items.push(item);
+      textEdit: edit(prefix + keySnippet(key, p, ctx)),
+      sortText: `${required.has(key) ? 0 : 1}${key}`,
+    });
   }
-
   return items;
 }
 
-function getValueCompletions(
-  schema: JsonSchema,
-  resourceNames: Record<string, string[]> = {},
-): CompletionItem[] {
-  const items: CompletionItem[] = [];
+function commonKeys(section: 'labels' | 'annotations', cursor: Cursor, edit: Edit): CompletionItem[] {
+  const existing = cursor.siblings.map((s) => s.key);
+  return COMMON_KEYS[section].filter((k) => !existing.includes(k.key)).map((k) => ({
+    label: k.key,
+    kind: CompletionItemKind.Property,
+    detail: section === 'labels' ? 'Common label' : 'Common annotation',
+    documentation: k.doc,
+    insertTextFormat: InsertTextFormat.Snippet,
+    textEdit: edit(`${k.key}: $0`),
+  }));
+}
 
-  // Dynamic resource name completions — supports "Kind1+Kind2" merged refs
-  const refKind = schema['x-openchoreo-ref'];
-  if (refKind) {
-    const kinds = refKind.split('+');
-    for (const kind of kinds) {
-      const names = resourceNames[kind] ?? [];
-      for (const name of names) {
-        items.push({
-          label: name,
-          kind: CompletionItemKind.Reference,
-          detail: kind,
-        });
-      }
-    }
-  }
+const escapeSnippet = (s: string) => s.replace(/[$}\\|,]/g, '\\$&');
+const choice = (values: unknown[]) => `\${1|${values.map((v) => escapeSnippet(String(v))).join(',')}|}`;
 
-  // Const value
-  if (schema.const !== undefined) {
-    items.push({
-      label: String(schema.const),
-      kind: CompletionItemKind.Value,
-      detail: 'Required value',
-    });
-  }
-
-  if (schema.enum) {
-    for (const value of schema.enum) {
-      items.push({
-        label: String(value),
-        kind: CompletionItemKind.EnumMember,
-        detail: 'Enum value',
+/**
+ * The text a key inserts. Objects open a block, lists start an item, booleans
+ * and enums offer a choice, and small references ({kind, name}) fill in their
+ * required fields. The editor indents later lines like the cursor's line.
+ */
+function keySnippet(key: string, node: Node, ctx: Context): string {
+  const s = node.schema;
+  if (s.const !== undefined) return `${key}: ${s.const}`;
+  if (s.enum?.length) return `${key}: ${choice(s.enum)}`;
+  if (s.type === 'boolean') return `${key}: \${1|true,false|}`;
+  if (s.type === 'array') return `${key}:\n  - $0`;
+  if (s.type === 'object' || s.properties || s.additionalProperties) {
+    const props = s.properties ?? {};
+    // A {kind, name} reference: the kind decides which names are valid, so fill it in too.
+    const isRef = !!props.kind && !!props.name;
+    const required = [...new Set([...(isRef ? ['kind', 'name'] : []), ...(s.required ?? [])])].filter((r) => props[r]);
+    const scalar = (r: string) => { const t = normalize({ ...node, schema: props[r] }).schema; return t.type !== 'object' && t.type !== 'array' && !t.properties; };
+    if (required.length > 0 && required.length <= 3 && required.every(scalar)) {
+      const body = required.map((r, i) => {
+        const t = normalize({ ...node, schema: props[r] }).schema;
+        if (t.enum?.length) return `  ${r}: \${${i + 1}|${t.enum.map((v) => escapeSnippet(String(v))).join(',')}|}`;
+        const names = t['x-openchoreo-ref'] ? refNames(t['x-openchoreo-ref'], ctx) : [];
+        return names.length && names.length <= 20 ? `  ${r}: \${${i + 1}|${names.map(escapeSnippet).join(',')}|}` : `  ${r}: $${i + 1}`;
       });
+      return `${key}:\n${body.join('\n')}`;
     }
+    return `${key}:\n  $0`;
   }
-
-  if (schema.type === 'boolean') {
-    items.push(
-      { label: 'true', kind: CompletionItemKind.Value },
-      { label: 'false', kind: CompletionItemKind.Value },
-    );
-  }
-
-  if (schema.default !== undefined && !items.some(i => i.label === String(schema.default))) {
-    items.push({
-      label: String(schema.default),
-      kind: CompletionItemKind.Value,
-      detail: 'Default value',
-    });
-  }
-
-  return items;
+  if (typeof s.pattern === 'string' && s.pattern.startsWith('^\\$\\{')) return `${key}: \\\${$1}`;
+  if (s.default !== undefined && typeof s.default !== 'object') return `${key}: \${1:${escapeSnippet(String(s.default))}}`;
+  return `${key}: $0`;
 }
 
-/**
- * Resolve the YAML key path at a given line by tracking indentation.
- */
-function resolveYamlPath(lines: string[], targetLine: number, cursorIndent?: number): string[] {
-  const path: string[] = [];
-  const indentStack: number[] = [];
-
-  for (let i = 0; i <= targetLine; i++) {
-    const line = lines[i];
-    if (!line || line.trim() === '' || line.trim().startsWith('#')) {
-      continue;
-    }
-
-    // Match both regular keys and array item keys (- key:); an item's key
-    // sits right of its dash, level with the item's other keys.
-    const keyMatch = line.match(/^(\s*(?:-\s+)?)(\w[\w.-]*):/);
-
-    if (!keyMatch) {
-      continue;
-    }
-
-    const indent = keyMatch[1].length;
-    const key = keyMatch[2];
-
-    // Pop path entries for equal or lesser indentation
-    while (indentStack.length > 0 && indent <= indentStack[indentStack.length - 1]) {
-      indentStack.pop();
-      path.pop();
-    }
-
-    if (i < targetLine) {
-      path.push(key);
-      indentStack.push(indent);
-    }
-  }
-
-  // On empty/whitespace lines, the cursor indent determines the context level.
-  // Pop path entries whose indent >= cursor indent (cursor is at same level or shallower).
-  if (cursorIndent !== undefined) {
-    while (indentStack.length > 0 && cursorIndent <= indentStack[indentStack.length - 1]) {
-      indentStack.pop();
-      path.pop();
-    }
-  }
-
-  return path;
+function typeLabel(s: Schema): string {
+  if (s.enum?.length) return s.enum.map(String).join(' | ');
+  if (s.type === 'array') return `${s.items ? typeLabel(s.items) : 'any'}[]`;
+  if (s.type === 'object' && !s.properties && s.additionalProperties && typeof s.additionalProperties === 'object') return `map of ${typeLabel(s.additionalProperties)}`;
+  return s.type ?? (s.properties ? 'object' : 'any');
 }
 
-/**
- * Collect existing YAML keys at the same indentation level as the cursor.
- * Scans above and below the cursor line for sibling key definitions.
- */
-function getExistingKeys(lines: string[], targetLine: number, targetIndent: number): Set<string> {
-  const keys = new Set<string>();
-
-  // Scan upward from cursor
-  for (let i = targetLine - 1; i >= 0; i--) {
-    const line = lines[i];
-    if (!line || line.trim() === '' || line.trim().startsWith('#')) continue;
-    // The first key of an array item (`- key:`) is level with the item's other keys.
-    const item = line.match(/^(\s*-\s+)(\w[\w.-]*):/);
-    if (item && item[1].length === targetIndent) {
-      keys.add(item[2]);
-      break; // the item starts here
-    }
-    const lineIndent = line.search(/\S/);
-    if (lineIndent < targetIndent) break; // reached parent level
-    if (lineIndent === targetIndent) {
-      const keyMatch = line.match(/^\s*(?:-\s+)?(\w[\w.-]*):/);
-      if (keyMatch) keys.add(keyMatch[1]);
-    }
-  }
-
-  // Scan downward from cursor
-  for (let i = targetLine + 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line || line.trim() === '' || line.trim().startsWith('#')) continue;
-    const lineIndent = line.search(/\S/);
-    if (lineIndent < targetIndent) break; // reached parent level
-    if (lineIndent === targetIndent) {
-      const keyMatch = line.match(/^\s*(?:-\s+)?(\w[\w.-]*):/);
-      if (keyMatch) keys.add(keyMatch[1]);
-    }
-  }
-
-  return keys;
+function docOf(s: Schema, source?: string): { kind: 'markdown'; value: string } | undefined {
+  const parts: string[] = [];
+  if (s.description) parts.push(s.description);
+  if (s.default !== undefined) parts.push(`Default: \`${JSON.stringify(s.default)}\``);
+  if (s['x-openchoreo-ref']) parts.push(`References a ${s['x-openchoreo-ref'].split('+').join(' or ')}.`);
+  if (source) parts.push(`*From ${source}*`);
+  return parts.length ? { kind: MarkupKind.Markdown, value: parts.join('\n\n') } : undefined;
 }
 
-/**
- * Walk a JSON Schema following a YAML path to find the contextual schema.
- */
-function resolveSchemaAtPath(
-  schema: JsonSchema,
-  path: string[],
-): JsonSchema | undefined {
-  let current: JsonSchema = schema;
+// ---------------------------------------------------------------------------
+// Values
 
-  for (const key of path) {
-    if (current.properties && current.properties[key]) {
-      current = current.properties[key];
-    } else if (current.type === 'array' && current.items?.properties) {
-      // Walk into array items schema
-      current = current.items;
-      // Try to find the key in items properties
-      if (current.properties && current.properties[key]) {
-        current = current.properties[key];
-      }
-    } else {
-      return undefined;
-    }
-  }
-
-  return current;
+/** Names of the referenced kinds, `A+B` for either. */
+function refNames(ref: string, ctx: Context, only?: string): string[] {
+  const kinds = ref.split('+').filter((k) => !only || k === only);
+  return kinds.flatMap((k) => ctx.names[k] ?? []);
 }
 
-/**
- * Cross-document completions: offer properties from referenced resource's openAPIV3Schema.
- * E.g., Component spec.parameters.* → from ComponentType's parameters schema.
- */
-function getCrossDocumentCompletions(
-  documentText: string,
-  yamlPath: string[],
-  crdKind: string,
-  resourceSchemas: ResourceSchemaCache,
-  existingKeys: Set<string> = new Set(),
-  offset?: number,
-): CompletionItem[] {
-  try {
-    const doc = parseDocument(documentText, { keepSourceTokens: false });
-    if (!doc.contents || !isMap(doc.contents)) return [];
-    const contents = doc.contents;
-
-    const pathStr = yamlPath.join('.');
-
-    // spec.parameters[.nested...] → the referenced type's parameters schema:
-    // Component → spec.componentType, Project → spec.type (ProjectType, 1.3+),
-    // Resource → spec.type (ResourceType).
-    const typeRef = PARAMETER_TYPE_REFS[crdKind];
-    if (typeRef && (pathStr === 'spec.parameters' || pathStr.startsWith('spec.parameters.'))) {
-      const ref = extractFieldValue(contents, ['spec', typeRef.field, 'name']);
-      // A Component names its type as `<workloadType>/<name>`, e.g. deployment/service.
-      const typeName = crdKind === 'Component' && ref?.includes('/') ? ref.slice(ref.indexOf('/') + 1) : ref;
-      const typeKind = extractFieldValue(contents, ['spec', typeRef.field, 'kind']);
-      const subPath = yamlPath.slice(2); // remove 'spec', 'parameters' → remaining nested path
-      if (typeName) {
-        return getSchemaPropertyCompletions(typeName, 'parameters', resourceSchemas, existingKeys, subPath,
-          typeKind ? [typeKind] : typeRef.kinds);
-      }
-    }
-
-    // Component: spec.workflow.parameters[.nested...] → lookup workflow → parameters schema
-    if (crdKind === 'Component' && (pathStr === 'spec.workflow.parameters' || pathStr.startsWith('spec.workflow.parameters.'))) {
-      const wfName = extractFieldValue(doc.contents, ['spec', 'workflow', 'name']);
-      const subPath = yamlPath.slice(3); // remove 'spec', 'workflow', 'parameters'
-      if (wfName) {
-        return getSchemaPropertyCompletions(wfName, 'parameters', resourceSchemas, existingKeys, subPath,
-          ['Workflow', 'ClusterWorkflow']);
-      }
-      // Fallback: offer merged parameters from all known workflows
-      return getAllSchemaPropertyCompletions('parameters', resourceSchemas,
-        ['Workflow', 'ClusterWorkflow'], existingKeys);
-    }
-
-    // ReleaseBinding: spec.componentTypeEnvironmentConfigs[.nested...] → ComponentType environmentConfigs
-    if (crdKind === 'ReleaseBinding' && (pathStr === 'spec.componentTypeEnvironmentConfigs' || pathStr.startsWith('spec.componentTypeEnvironmentConfigs.'))) {
-      return getAllSchemaPropertyCompletions('environmentConfigs', resourceSchemas, undefined, existingKeys);
-    }
-
-    // ReleaseBinding: spec.traitEnvironmentConfigs → offer trait instance names as keys
-    // (would need component resolution — skip for now)
-
-    // Component: spec.traits[].parameters[.nested...] → lookup trait name → parameters schema
-    if (crdKind === 'Component' && yamlPath.length >= 3 &&
-        yamlPath[0] === 'spec' && yamlPath[1] === 'traits') {
-      const paramsIdx = yamlPath.indexOf('parameters');
-      if (paramsIdx >= 2) {
-        // The trait entry under the cursor decides the schema; fall back to a
-        // merged set when it can't be resolved (e.g. name not typed yet).
-        const trait = offset !== undefined ? traitEntryAt(contents, offset) : undefined;
-        if (trait?.name) {
-          const items = getSchemaPropertyCompletions(trait.name, 'parameters', resourceSchemas,
-            existingKeys, yamlPath.slice(paramsIdx + 1), trait.kind ? [trait.kind] : ['Trait', 'ClusterTrait']);
-          if (items.length > 0) return items;
-        }
-        return getAllSchemaPropertyCompletions('parameters', resourceSchemas,
-          ['Trait', 'ClusterTrait'], existingKeys);
-      }
-    }
-  } catch {
-    // Non-fatal
-  }
-  return [];
-}
-
-/** Which spec field names the type whose parameters a kind's spec.parameters fills in. */
-const PARAMETER_TYPE_REFS: Record<string, { field: string; kinds: string[] }> = {
-  Component: { field: 'componentType', kinds: ['ComponentType', 'ClusterComponentType'] },
-  Project: { field: 'type', kinds: ['ProjectType', 'ClusterProjectType'] },
-  Resource: { field: 'type', kinds: ['ResourceType', 'ClusterResourceType'] },
-};
-
-/**
- * The spec.traits[] entry the cursor is in: the last entry starting before
- * `offset` (the caller already knows the cursor is under spec.traits, and a
- * half-typed line can sit past the node's parsed end).
- */
-function traitEntryAt(root: YAMLMap, offset: number): { name?: string; kind?: string } | undefined {
-  const spec = root.get('spec');
-  const traits = isMap(spec) ? spec.get('traits') : undefined;
-  if (!isSeq(traits)) return undefined;
-  let entry: YAMLMap | undefined;
-  for (const item of traits.items) {
-    if (isMap(item) && item.range && item.range[0] <= offset) entry = item;
-  }
-  if (!entry) return undefined;
-  const name = entry.get('name');
-  const kind = entry.get('kind');
-  return {
-    name: typeof name === 'string' ? name : undefined,
-    kind: typeof kind === 'string' ? kind : undefined,
+function valueItems(node: Node, cursor: Cursor, ctx: Context, edit: Edit): CompletionItem[] {
+  const s = node.schema;
+  const items: CompletionItem[] = [];
+  const add = (label: string, kind: CompletionItemKind, detail?: string, documentation?: string, sortText?: string) => {
+    if (!items.some((i) => i.label === label)) items.push({ label, kind, detail, documentation, textEdit: edit(label), sortText });
   };
-}
 
-/** Extract a scalar field value by walking a YAML path. */
-function extractFieldValue(node: YAMLMap, fieldPath: string[]): string | undefined {
-  let current: unknown = node;
-  for (const key of fieldPath) {
-    if (!isMap(current as Node)) return undefined;
-    const map = current as YAMLMap;
-    const pair = map.items.find(
-      (item) => isPair(item) && isScalar(item.key) && String(item.key.value) === key,
-    );
-    if (!pair || !isPair(pair)) return undefined;
-    current = pair.value;
-  }
-  if (isScalar(current as Node)) {
-    return String((current as Scalar).value);
-  }
-  return undefined;
-}
-
-/** Get completions from a specific resource's schema. */
-function getSchemaPropertyCompletions(
-  resourceName: string,
-  section: 'parameters' | 'environmentConfigs',
-  resourceSchemas: ResourceSchemaCache,
-  existingKeys: Set<string> = new Set(),
-  subPath: string[] = [],
-  kinds?: string[],
-): CompletionItem[] {
-  for (const [kind, kindSchemas] of Object.entries(resourceSchemas)) {
-    if (kinds && !kinds.includes(kind)) continue;
-    const schemaData = kindSchemas[resourceName];
-    if (schemaData?.[section]) {
-      let schema = schemaData[section] as Record<string, unknown>;
-      if (subPath.length > 0) {
-        const nested = resolveSchemaSubPath(schema, subPath);
-        if (!nested) return [];
-        schema = nested;
-      }
-      return openAPIV3SchemaToCompletions(schema, existingKeys);
+  // Resource names, narrowed to the kind next to the name when one is set.
+  const ref = s['x-openchoreo-ref'];
+  if (ref) {
+    const declared = cursor.siblings.find((sib) => sib.key === 'kind')?.value.replace(/^["']|["']$/g, '');
+    const kinds = ref.split('+');
+    const only = declared && kinds.includes(declared) ? declared : undefined;
+    for (const k of kinds.filter((k) => !only || k === only)) {
+      for (const name of ctx.names[k] ?? []) add(name, CompletionItemKind.Reference, k, undefined, `0${name}`);
     }
   }
-  return [];
-}
-
-/** Get merged completions from all resources' schemas (used when specific resource unknown). */
-function getAllSchemaPropertyCompletions(
-  section: 'parameters' | 'environmentConfigs',
-  resourceSchemas: ResourceSchemaCache,
-  kindFilter?: string[],
-  existingKeys: Set<string> = new Set(),
-): CompletionItem[] {
-  const seen = new Set<string>();
-  const items: CompletionItem[] = [];
-
-  for (const [kind, kindSchemas] of Object.entries(resourceSchemas)) {
-    if (kindFilter && !kindFilter.includes(kind)) continue;
-    for (const schemaData of Object.values(kindSchemas)) {
-      if (schemaData[section]) {
-        for (const item of openAPIV3SchemaToCompletions(schemaData[section] as Record<string, unknown>, existingKeys)) {
-          if (!seen.has(item.label)) {
-            seen.add(item.label);
-            items.push(item);
-          }
-        }
-      }
-    }
+  // A workflow parameter holding the repository credentials names a SecretReference.
+  if (s['x-openchoreo-component-parameter-repository-secret-ref']) {
+    for (const name of ctx.names.SecretReference ?? []) add(name, CompletionItemKind.Reference, 'SecretReference', undefined, `0${name}`);
+  }
+  if (s.const !== undefined) add(String(s.const), CompletionItemKind.Value, 'Required value');
+  for (const v of s.enum ?? []) add(String(v), CompletionItemKind.EnumMember, s.default === v ? 'Default' : 'Enum value');
+  if (s.type === 'boolean') { add('true', CompletionItemKind.Value); add('false', CompletionItemKind.Value); }
+  if (s.default !== undefined && typeof s.default !== 'object') add(String(s.default), CompletionItemKind.Value, 'Default value');
+  // Fields that take a CEL expression.
+  if (typeof s.pattern === 'string' && s.pattern.startsWith('^\\$\\{') && !cursor.prefix) {
+    items.push({ label: '${…}', kind: CompletionItemKind.Snippet, detail: 'CEL expression', insertTextFormat: InsertTextFormat.Snippet, textEdit: edit('\\${$1}') });
   }
   return items;
 }
 
-/**
- * Walk into a schema following a sub-path through nested properties.
- * Resolves $ref at each level. Returns the schema at the target depth, or undefined.
- */
-function resolveSchemaSubPath(
-  schema: Record<string, unknown>,
-  subPath: string[],
-): Record<string, unknown> | undefined {
-  const defs = (schema.$defs ?? schema.definitions ?? {}) as Record<string, Record<string, unknown>>;
-  let current = schema;
+const get = (obj: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
 
-  for (const segment of subPath) {
-    const props = current.properties as Record<string, Record<string, unknown>> | undefined;
-    if (!props?.[segment]) return undefined;
+/** Values whose list depends on another field: releases of the binding's component, endpoints of a dependency, … */
+const SCOPED: Array<{ kinds: string[]; path: RegExp; ref: string; label: string; scope: (doc: Record<string, unknown>, cursor: Cursor) => unknown; fallback?: boolean }> = [
+  { kinds: ['ReleaseBinding'], path: /^spec\.releaseName$/, ref: 'ComponentRelease', label: 'ComponentRelease', scope: (d) => get(d, 'spec', 'owner', 'componentName') },
+  { kinds: ['ProjectReleaseBinding'], path: /^spec\.projectRelease$/, ref: 'ProjectRelease', label: 'ProjectRelease', scope: (d) => get(d, 'spec', 'owner', 'projectName') },
+  { kinds: ['ResourceReleaseBinding'], path: /^spec\.resourceRelease$/, ref: 'ResourceRelease', label: 'ResourceRelease', scope: (d) => get(d, 'spec', 'owner', 'resourceName') },
+  { kinds: ['ReleaseBinding', 'Workload'], path: /^spec\.owner\.componentName$/, ref: 'Component', label: 'Component', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
+  { kinds: ['ResourceReleaseBinding'], path: /^spec\.owner\.resourceName$/, ref: 'Resource', label: 'Resource', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
+  { kinds: ['AuthzRoleBinding'], path: /^spec\.roleMappings\.\[\]\.scope\.component$/, ref: 'Component', label: 'Component', scope: (_d, c) => sibling(c, 'project'), fallback: true },
+  { kinds: ['Workload'], path: /^spec\.dependencies\.endpoints\.\[\]\.name$/, ref: 'Endpoint', label: 'endpoint', scope: (_d, c) => sibling(c, 'component') },
+  { kinds: ['Workload', 'ReleaseBinding'], path: /secretKeyRef\.key$/, ref: 'SecretReferenceKey', label: 'SecretReference key', scope: (_d, c) => sibling(c, 'name') },
+];
 
-    let next = props[segment];
-    // Resolve $ref
-    const ref = next.$ref as string | undefined;
-    if (ref) {
-      const match = ref.match(/^#\/\$defs\/(\w+)$/) ?? ref.match(/^#\/definitions\/(\w+)$/);
-      if (match && defs[match[1]]) {
-        next = defs[match[1]];
-      }
-    }
-    current = next;
+const sibling = (c: Cursor, key: string) => c.siblings.find((s) => s.key === key)?.value.replace(/^["']|["']$/g, '') || undefined;
+
+function scopedValues(cursor: Cursor, ctx: Context, edit: Edit): CompletionItem[] {
+  const path = cursor.path.join('.');
+  const rule = SCOPED.find((r) => r.kinds.includes(ctx.kind) && r.path.test(path));
+  if (!rule) return [];
+  const scope = rule.scope(ctx.doc, cursor);
+  let names = typeof scope === 'string' && scope ? ctx.names[`${rule.ref}:${scope}`] : undefined;
+  let detail = typeof scope === 'string' && scope ? `${rule.label} (${scope})` : rule.label;
+  if (!names) {
+    // Without the scope: every known name (all components, or the releases of every component).
+    names = rule.fallback ? ctx.names[rule.ref] : Object.entries(ctx.names).filter(([k]) => k.startsWith(`${rule.ref}:`)).flatMap(([, v]) => v);
+    detail = rule.label;
   }
-
-  return current;
+  return [...new Set(names ?? [])].map((name) => ({ label: name, kind: CompletionItemKind.Reference, detail, textEdit: edit(name), sortText: `0${name}` }));
 }
 
-/** Convert an openAPIV3Schema to completion items for its properties. */
-function openAPIV3SchemaToCompletions(
-  schema: Record<string, unknown>,
-  existingKeys: Set<string> = new Set(),
-): CompletionItem[] {
-  const props = schema.properties as Record<string, Record<string, unknown>> | undefined;
-  if (!props) return [];
+// ---------------------------------------------------------------------------
+// New documents
 
-  const defs = (schema.$defs ?? schema.definitions ?? {}) as Record<string, Record<string, unknown>>;
+function bootstrap(text: string, edit: Edit): CompletionItem[] {
   const items: CompletionItem[] = [];
+  if (!/^apiVersion\s*:/m.test(text)) {
+    items.push({ label: 'apiVersion', kind: CompletionItemKind.Property, detail: 'string', insertTextFormat: InsertTextFormat.Snippet, textEdit: edit(`apiVersion: ${API_VERSION}`) });
+  }
+  if (!/^kind\s*:/m.test(text)) {
+    items.push({ label: 'kind', kind: CompletionItemKind.Property, detail: 'string', insertTextFormat: InsertTextFormat.Snippet, textEdit: edit(`kind: \${1|${OPENCHOREO_CRD_KINDS.join(',')}|}`) });
+  }
+  return items;
+}
 
-  for (const [name, propSchema] of Object.entries(props)) {
-    if (existingKeys.has(name)) continue;
-    // Resolve $ref
-    let resolved = propSchema;
-    const ref = propSchema.$ref as string | undefined;
-    if (ref) {
-      const match = ref.match(/^#\/\$defs\/(\w+)$/) ?? ref.match(/^#\/definitions\/(\w+)$/);
-      if (match && defs[match[1]]) {
-        resolved = defs[match[1]];
+/** Kinds users create by hand; the rest (releases, rendered output, runs) are made by OpenChoreo. */
+const GENERATED = new Set(['ComponentRelease', 'ProjectRelease', 'ResourceRelease', 'RenderedRelease']);
+
+/** A scaffold per kind: apiVersion, kind, metadata and the required spec fields. */
+function scaffolds(schemas: CrdSchemaMap | undefined, edit: Edit): CompletionItem[] {
+  const kinds = OPENCHOREO_CRD_KINDS.filter((k) => !GENERATED.has(k));
+  return kinds.map((kind) => {
+    const schema = schemas?.[kind] as Schema | undefined;
+    const namespaced = !!schema?.properties?.metadata?.properties?.namespace;
+    const spec = schema?.properties?.spec;
+    let tab = 2;
+    const lines = [`apiVersion: ${API_VERSION}`, `kind: ${kind}`, 'metadata:', `  name: \${1:my-${kind.toLowerCase()}}`];
+    if (namespaced) lines.push('  namespace: ${2:default}');
+    if (spec) {
+      lines.push('spec:');
+      const root: Node = { schema: spec, root: schema! };
+      const required = normalize(root).schema.required ?? [];
+      for (const key of required) {
+        const prop = normalize({ ...root, schema: normalize(root).schema.properties?.[key] ?? {} }).schema;
+        tab++;
+        if (prop.enum?.length) lines.push(`  ${key}: \${${tab}|${prop.enum.map((v) => escapeSnippet(String(v))).join(',')}|}`);
+        else if (prop.type === 'object' || prop.properties) {
+          lines.push(`  ${key}:`);
+          for (const sub of prop.required ?? []) lines.push(`    ${sub}: \${${tab++}}`);
+          if (!prop.required?.length) lines.push(`    \${${tab}}`);
+        } else if (prop.type === 'array') lines.push(`  ${key}:`, `    - \${${tab}}`);
+        else lines.push(`  ${key}: \${${tab}}`);
       }
+      if (!required.length) lines.push('  $0');
     }
-
-    const type = resolved.type as string | undefined;
-    const defaultVal = resolved.default;
-    const enumVals = resolved.enum as string[] | undefined;
-
-    let detail = type ?? 'any';
-    if (defaultVal !== undefined) detail += ` (default: ${typeof defaultVal === 'object' ? JSON.stringify(defaultVal) : defaultVal})`;
-
-    const item: CompletionItem = {
-      label: name,
-      kind: CompletionItemKind.Property,
-      detail,
-      documentation: enumVals ? `Enum: ${enumVals.join(', ')}` : undefined,
+    return {
+      label: `oc-${kind.toLowerCase()}`,
+      kind: CompletionItemKind.Snippet,
+      detail: `OpenChoreo ${kind}`,
+      documentation: (schema?.description as string | undefined) ?? `Scaffold a new ${kind}.`,
       insertTextFormat: InsertTextFormat.Snippet,
+      textEdit: edit(lines.join('\n')),
+      sortText: `0${kind}`,
     };
-
-    if (type === 'object') {
-      item.insertText = `${name}:\n  $0`;
-    } else if (enumVals) {
-      item.insertText = `${name}: \${1|${enumVals.join(',')}|}`;
-    } else if (type === 'boolean') {
-      item.insertText = `${name}: \${1|true,false|}`;
-    } else if (defaultVal !== undefined && typeof defaultVal !== 'object') {
-      item.insertText = `${name}: ${defaultVal}`;
-    } else {
-      item.insertText = `${name}: $0`;
-    }
-
-    items.push(item);
-  }
-
-  return items;
-}
-
-function formatSchemaType(schema: JsonSchema): string {
-  if (schema.enum) {
-    return `enum: ${schema.enum.join(' | ')}`;
-  }
-  if (schema.type === 'array' && schema.items) {
-    return `${formatSchemaType(schema.items)}[]`;
-  }
-  return schema.type ?? 'any';
+  });
 }

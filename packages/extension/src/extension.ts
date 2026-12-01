@@ -259,7 +259,10 @@ export async function activate(
         ? {contextId: getResourceContextId() || null, namespace: authProvider.getContextInfo()?.namespace ?? null, generation}
         : undefined;
       await Promise.all([
-        pushResourceNames(client, apiClientManager, authProvider, current, navigation, (ns) => repoIndex.namesByKind(ns)),
+        pushResourceNames(client, apiClientManager, authProvider, current, navigation, (ns) => repoIndex.namesByKind(ns), {
+          // Only the bundled server reads component, project and resource details.
+          details: languageServer?.backend() === 'bundled',
+        }),
         pushResourceSchemas(client, apiClientManager, authProvider, current),
       ]);
     },

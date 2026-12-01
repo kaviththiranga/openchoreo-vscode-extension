@@ -114,6 +114,9 @@ describe('nested keys', () => {
 
   it('leave the indentation of an object key snippet to the editor', () => {
     const item = labels([...head, '  |'].join('\n')).find((i) => i.label === 'componentType');
-    expect(item?.insertText).toBe('componentType:\n  $0');
+    // A {kind, name} reference fills in its required fields, indented relative to the key.
+    expect((item?.textEdit as { newText: string }).newText).toBe('componentType:\n  kind: ${1|ComponentType,ClusterComponentType|}\n  name: $2');
+    const traits = labels([...head, '  |'].join('\n')).find((i) => i.label === 'traits');
+    expect((traits?.textEdit as { newText: string }).newText).toBe('traits:\n  - $0');
   });
 });

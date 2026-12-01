@@ -53,6 +53,8 @@ export async function pushResourceNames(
   navigation?: {contextId: string | null; namespace: string | null; generation: number},
   /** Names declared in the workspace's GitOps repository, by kind. */
   repoNames?: (namespace: string | undefined) => Record<string, string[]>,
+  /** Also send component, project and resource details (the bundled server's scoped completions). */
+  options: { details?: boolean } = {},
 ): Promise<void> {
   try {
     const client = await apiClientManager.getClient();
@@ -88,6 +90,34 @@ export async function pushResourceNames(
           if (relName && compName) (resources[`ComponentRelease:${compName}`] ??= []).push(relName);
         }
       })(),
+      // Names scoped by the field that selects them: components of a project, releases of a
+      // project or resource, endpoints of a component, keys of a SecretReference.
+      (async () => {
+        const [components, projectReleases, resourceReleases, resourceItems, workloads, secretRefs] = await Promise.all(
+          ['Component', 'ProjectRelease', 'ResourceRelease', 'Resource', 'Workload', 'SecretReference'].map(itemsFor),
+        );
+        const group = (key: string, ...names: string[]) => { (resources[key] ??= []).push(...names); };
+        const owner = (i: Item, field: string) => {
+          const v = (i.spec?.owner as Record<string, unknown> | undefined)?.[field];
+          return typeof v === 'string' && v ? v : undefined;
+        };
+        for (const i of components ?? []) { const p = owner(i, 'projectName'); const n = itemName(i); if (p && n) group(`Component:${p}`, n); }
+        for (const i of projectReleases ?? []) { const p = owner(i, 'projectName'); const n = itemName(i); if (p && n) group(`ProjectRelease:${p}`, n); }
+        for (const i of resourceReleases ?? []) { const r = owner(i, 'resourceName'); const n = itemName(i); if (r && n) group(`ResourceRelease:${r}`, n); }
+        for (const i of resourceItems ?? []) { const p = owner(i, 'projectName'); const n = itemName(i); if (p && n) group(`Resource:${p}`, n); }
+        for (const i of workloads ?? []) {
+          const c = owner(i, 'componentName');
+          const endpoints = i.spec?.endpoints;
+          if (c && endpoints && typeof endpoints === 'object') group(`Endpoint:${c}`, ...Object.keys(endpoints));
+        }
+        for (const i of secretRefs ?? []) {
+          const n = itemName(i);
+          const data = i.spec?.data;
+          if (n && Array.isArray(data)) {
+            resources[`SecretReferenceKey:${n}`] = data.flatMap((d) => (typeof d?.secretKey === 'string' ? [d.secretKey] : []));
+          }
+        }
+      })(),
       client.GET('/api/v1/namespaces').then((r) => {
         if (r.data) resources['Namespace'] = (r.data.items ?? []).map(itemName).filter((n): n is string => !!n);
       }),
@@ -101,6 +131,9 @@ export async function pushResourceNames(
 
     log.debug(`Pushing resource names to language server: ${Object.entries(resources).map(([k, v]) => `${k}(${v.length})`).join(', ')}`);
     if (current() && langClient.isRunning()) await langClient.sendNotification('openchoreo/updateResources', resources);
+    if (options.details && current() && langClient.isRunning()) {
+      await langClient.sendNotification('openchoreo/updateResourceDetails', await resourceDetails(itemsFor));
+    }
     if (navigation?.contextId && current() && langClient.isRunning()) {
       const locations: Array<Record<string, unknown>> = [];
       const completeKinds: string[] = [];
@@ -130,6 +163,43 @@ export async function pushResourceNames(
   } catch {
     log.debug('Could not refresh cluster resource-name suggestions.');
   }
+}
+
+type Reference = { kind?: string; name: string };
+const reference = (v: unknown): Reference | undefined =>
+  v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string'
+    ? { kind: typeof (v as { kind?: unknown }).kind === 'string' ? (v as { kind: string }).kind : undefined, name: (v as { name: string }).name }
+    : undefined;
+
+/**
+ * What completions need beyond names: each component's type, workflow and
+ * traits (for a ReleaseBinding's environment configs), each project's and
+ * resource's type (for their bindings' environment configs).
+ */
+async function resourceDetails(itemsFor: (kind: string) => Promise<Item[] | undefined>) {
+  const [components, projects, resourceItems] = await Promise.all(['Component', 'Project', 'Resource'].map(itemsFor));
+  const owner = (i: Item, field: string) => {
+    const v = (i.spec?.owner as Record<string, unknown> | undefined)?.[field];
+    return typeof v === 'string' ? v : undefined;
+  };
+  const byName = <T>(items: Item[] | undefined, map: (i: Item) => T) =>
+    Object.fromEntries((items ?? []).flatMap((i) => (itemName(i) ? [[itemName(i)!, map(i)]] : [])));
+  return {
+    components: byName(components, (i) => ({
+      project: owner(i, 'projectName'),
+      componentType: reference(i.spec?.componentType),
+      workflow: reference(i.spec?.workflow),
+      traits: Array.isArray(i.spec?.traits)
+        ? (i.spec!.traits as unknown[]).flatMap((t) => {
+          const ref = reference(t);
+          const instanceName = (t as { instanceName?: unknown }).instanceName;
+          return ref ? [{ ...ref, instanceName: typeof instanceName === 'string' ? instanceName : undefined }] : [];
+        })
+        : [],
+    })),
+    projects: byName(projects, (i) => ({ type: reference(i.spec?.type) })),
+    resources: byName(resourceItems, (i) => ({ project: owner(i, 'projectName'), type: reference(i.spec?.type) })),
+  };
 }
 
 /**

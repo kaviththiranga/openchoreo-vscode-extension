@@ -14,7 +14,7 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { detectCrdKind } from './validation/crdDetector';
 import { validateDocument } from './validation/validator';
-import { getCompletionItems } from './completion/completionProvider';
+import { getCompletionItems, type ResourceDetails } from './completion/completionProvider';
 import { getHoverInfo } from './hover/hoverProvider';
 import { getDocumentSymbols } from './symbols/documentSymbolProvider';
 import { loadSchemas, CrdSchemaMap } from './schemas/schemaLoader';
@@ -37,7 +37,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       completionProvider: {
         resolveProvider: false,
-        triggerCharacters: ['.', ':', ' ', '$', '{'],
+        triggerCharacters: ['.', ':', ' ', '$', '{', '-', "'", '"', '/', '['],
       },
       hoverProvider: true,
       documentSymbolProvider: true,
@@ -73,6 +73,14 @@ connection.onNotification(
     connection.console.log(`[OpenChoreo] Received resource schemas: ${total} — ${detail}`);
   },
 );
+
+/** Components, projects and resources with the references completions follow (types, traits). */
+let resourceDetails: ResourceDetails = {};
+
+connection.onNotification('openchoreo/updateResourceDetails', (params: ResourceDetails) => {
+  resourceDetails = params ?? {};
+  connection.console.log(`[OpenChoreo] Received resource details: ${Object.entries(resourceDetails).map(([k, v]) => `${k}(${Object.keys(v ?? {}).length})`).join(', ')}`);
+});
 
 /**
  * Validate YAML text that may not be open in an editor, for the extension's
@@ -119,7 +127,9 @@ connection.onCompletion((params): CompletionItem[] => {
   // offer apiVersion/kind bootstrap and empty-doc scaffolds
   const schema = kind ? (schemas[kind] ?? null) : null;
 
-  return getCompletionItems(current, params.position, schema, resourceNames, kind, resourceSchemas);
+  return getCompletionItems(current, params.position, schema, resourceNames, kind, resourceSchemas, {
+    details: resourceDetails, schemas, file: document,
+  });
 });
 
 // Provide hover info

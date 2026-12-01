@@ -100,6 +100,59 @@ describe('OpenChoreo extension (e2e)', () => {
     assert.ok(labels.includes('type') && labels.includes('parameters'), `got: ${labels.join(',')}`);
   });
 
+  describe('completions in an untitled document', () => {
+    /** Completion items at the `|` in new YAML text, once the server answers. */
+    async function completionsIn(text: string): Promise<vscode.CompletionItem[]> {
+      const offset = text.indexOf('|');
+      const doc = await vscode.workspace.openTextDocument({ language: 'yaml', content: text.replace('|', '') });
+      await vscode.window.showTextDocument(doc);
+      for (let i = 0; i < 40; i++) {
+        const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', doc.uri, doc.positionAt(offset));
+        if (list.items.length) return list.items;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return [];
+    }
+    const name = (i: vscode.CompletionItem) => (typeof i.label === 'string' ? i.label : i.label.label);
+    const componentType = [
+      'apiVersion: openchoreo.dev/v1alpha1',
+      'kind: ComponentType',
+      'metadata:',
+      '  name: local',
+      'spec:',
+      '  workloadType: deployment',
+      '  parameters:',
+      '    openAPIV3Schema:',
+      '      type: object',
+      '      properties:',
+      '        port: {type: integer, default: 8080}',
+      '  resources:',
+      '    - id: deployment',
+      '      template:',
+      '        metadata:',
+    ];
+
+    it('completes CEL variables, their fields and helper macros', async () => {
+      const fields = (await completionsIn([...componentType, '          name: ${metadata.|}'].join('\n'))).map(name);
+      assert.ok(fields.includes('componentName') && fields.includes('podSelectors'), `got: ${fields.join(',')}`);
+      const macros = (await completionsIn([...componentType, '          name: ${configurations.|}'].join('\n'))).map(name);
+      assert.ok(macros.includes('toVolumes') && macros.includes('configs'), `got: ${macros.join(',')}`);
+      const params = (await completionsIn([...componentType, '          name: ${parameters.|}'].join('\n'))).map(name);
+      assert.ok(params.includes('port'), `got: ${params.join(',')}`);
+    });
+
+    it('completes parameters and type names from another document of the file', async () => {
+      const component = (...lines: string[]) => [...componentType, '          name: x', '---', 'apiVersion: openchoreo.dev/v1alpha1', 'kind: Component', 'metadata:', '  name: api', 'spec:', ...lines].join('\n');
+      const params = (await completionsIn(component('  componentType:', '    kind: ComponentType', '    name: deployment/local', '  parameters:', '    |'))).map(name);
+      assert.deepStrictEqual(params, ['port']);
+      const items = await completionsIn(component('  componentType:', '    kind: ComponentType', '    name: deployment/lo|'));
+      const local = items.find((i) => name(i) === 'deployment/local');
+      assert.ok(local, `got: ${items.map(name).join(',')}`);
+      const range = local.range as vscode.Range;
+      assert.strictEqual(range.start.character, '    name: '.length, 'the whole typed name is replaced, slash included');
+    });
+  });
+
   it('shows hover documentation from the CRD', async () => {
     const doc = await open('project.yaml');
     const line = doc.getText().split('\n').findIndex((l) => l.includes('deploymentPipelineRef'));
