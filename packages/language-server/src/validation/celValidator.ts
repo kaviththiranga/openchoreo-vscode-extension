@@ -7,41 +7,6 @@ import {
   Range,
 } from 'vscode-languageserver/node';
 
-/** Known top-level CEL context variables for ComponentType/Trait templates. */
-const KNOWN_CEL_VARIABLES = new Set([
-  'metadata',
-  'parameters',
-  'environmentConfigs',
-  'workload',
-  'configurations',
-  'dependencies',
-  'dataplane',
-  'gateway',
-  'environment',
-  'trait',
-  'resource',
-  // CEL builtins and OC functions
-  'has',
-  'size',
-  'type',
-  'int',
-  'string',
-  'double',
-  'bool',
-  'bytes',
-  'math',
-  'base64',
-  'oc_omit',
-  'oc_merge',
-  'oc_generate_name',
-  'oc_dns_label',
-  'oc_hash',
-  // Literals and operators that might appear first
-  'true',
-  'false',
-  'null',
-]);
-
 /**
  * Check if a string value contains CEL expressions (${...} patterns).
  */
@@ -51,7 +16,7 @@ export function containsCelExpression(value: string): boolean {
 
 /**
  * Validate CEL expressions within a string value.
- * Checks for unbalanced braces, empty expressions, and unknown variables.
+ * Checks for unbalanced braces and empty expressions (names are checked by celChecker).
  */
 export function validateCelExpressions(
   value: string,
@@ -111,20 +76,6 @@ export function validateCelExpressions(
         message: 'Empty CEL expression',
         source: 'openchoreo',
       });
-    } else {
-      // Check first identifier against known variables
-      const firstIdMatch = expr.match(/^([a-zA-Z_]\w*)/);
-      if (firstIdMatch) {
-        const firstId = firstIdMatch[1];
-        if (!KNOWN_CEL_VARIABLES.has(firstId)) {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Warning,
-            range,
-            message: `Unknown CEL variable '${firstId}'. Known: metadata, parameters, workload, configurations, dependencies, etc.`,
-            source: 'openchoreo',
-          });
-        }
-      }
     }
 
     i = j;

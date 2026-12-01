@@ -11,7 +11,7 @@ import { CompletionItem, CompletionItemKind, InsertTextFormat, MarkupKind, TextE
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { isMap, isSeq, parseDocument, type Node as YamlNode, type YAMLMap } from 'yaml';
 import { GLOBALS, KEYWORDS, METHODS, NAMESPACES, PLATFORM_LABELS, type Callable } from './catalog';
-import { analyze, celRegionAt, chainBefore, tokenize, type Segment } from './scan';
+import { analyze, celRegionAt, chainBefore, tokenize, type Analysis, type Segment } from './scan';
 import {
   contextVariables, DYN, elementOf, evaluate, fieldsOf, forEachItem, label, macrosOf, OC_FUNCTIONS,
   receiverKind, valueOf, type CelType, type SchemaSources, type Variable,
@@ -37,10 +37,30 @@ export function getCelCompletions(document: TextDocument, offset: number, kind: 
   const text = document.getText();
   const region = celRegionAt(text, offset);
   if (!region) return undefined;
-  const context = kind ? CONTEXT_BY_KIND[kind] : undefined;
-  if (!context) return [];
+  const vars = celVariables(text, region.start, kind);
+  if (!vars) return [];
 
-  const { root, ancestors } = locate(text, region.start - 2);
+  const { target, bindings } = analyze(region.prefix);
+  if (!target) return [];
+  const scope = withBindings(vars, bindings);
+
+  const range = { start: document.positionAt(region.start + target.from), end: document.positionAt(offset) };
+  const edit = (text: string) => TextEdit.replace(range, text);
+  if (target.mode === 'top') return topLevel(scope, vars, edit);
+  const receiver = evaluate(target.chain, scope);
+  if (target.mode === 'member') return members(receiver, target.chain, edit);
+  return keys(receiver, target.chain, edit);
+}
+
+/**
+ * The variables an expression starting at `start` (just after its `${`) sees:
+ * the kind's context, plus forEach variables, `resource`, `applied` and
+ * `externalRefs` where they apply. Undefined for kinds that are not templates.
+ */
+export function celVariables(text: string, start: number, kind: string | undefined): Record<string, Variable> | undefined {
+  const context = kind ? CONTEXT_BY_KIND[kind] : undefined;
+  if (!context) return undefined;
+  const { root, ancestors } = locate(text, start - 2);
   const spec = root?.spec as Record<string, unknown> | undefined;
   const schemas: SchemaSources = {
     parameters: openAPIV3Schema(spec?.parameters),
@@ -48,9 +68,11 @@ export function getCelCompletions(document: TextDocument, offset: number, kind: 
   };
   const vars: Record<string, Variable> = contextVariables(context, schemas);
   addScopedVariables(vars, context, spec, ancestors);
+  return vars;
+}
 
-  const { target, bindings } = analyze(region.prefix);
-  if (!target) return [];
+/** The variables plus the comprehension variables the cursor is inside. */
+export function withBindings(vars: Record<string, Variable>, bindings: Analysis['bindings']): Record<string, Variable> {
   const scope: Record<string, Variable> = { ...vars };
   for (const binding of bindings) {
     const receiver = evaluate(binding.receiver, scope);
@@ -63,13 +85,7 @@ export function getCelCompletions(document: TextDocument, offset: number, kind: 
       scope[first] = { type, doc: `Bound by ${binding.method}().` };
     }
   }
-
-  const range = { start: document.positionAt(region.start + target.from), end: document.positionAt(offset) };
-  const edit = (text: string) => TextEdit.replace(range, text);
-  if (target.mode === 'top') return topLevel(scope, vars, edit);
-  const receiver = evaluate(target.chain, scope);
-  if (target.mode === 'member') return members(receiver, target.chain, edit);
-  return keys(receiver, target.chain, edit);
+  return scope;
 }
 
 /** The schema an `openAPIV3Schema` section holds, if any. */

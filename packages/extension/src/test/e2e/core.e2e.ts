@@ -91,7 +91,7 @@ describe('OpenChoreo extension (e2e)', () => {
       diags.some((d) => d.message === 'Unknown property "bogus" in spec'),
       `got: ${JSON.stringify(diags.map((d) => d.message))}`,
     );
-    assert.ok(!diags.some((d) => d.message.startsWith('Unknown CEL variable')));
+    assert.ok(!diags.some((d) => d.code === 'cel-unknown'), `got: ${JSON.stringify(diags.map((d) => d.message))}`);
   });
 
   it('completes Project spec fields from the generated schema', async () => {

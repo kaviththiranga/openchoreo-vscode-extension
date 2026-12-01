@@ -51,6 +51,37 @@ export function celRegionAt(text: string, offset: number): CelRegion | undefined
   return start >= 0 ? { start, prefix: text.slice(start, offset) } : undefined;
 }
 
+/** Every `${…}` in the text: where its expression starts and where its closing `}` is (-1 if unclosed). */
+export function celExpressions(text: string): Array<{ start: number; end: number }> {
+  const out: Array<{ start: number; end: number }> = [];
+  let start = -1;
+  let depth = 0;
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (start < 0) {
+      if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) {
+        while (i < text.length && text[i] !== '\n') i++;
+        continue;
+      }
+      if (c === '$' && text[i + 1] === '{') { start = i + 2; depth = 0; i++; }
+      continue;
+    }
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = undefined;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}') {
+      if (depth === 0) { out.push({ start, end: i }); start = -1; } else depth--;
+    }
+  }
+  if (start >= 0) out.push({ start, end: -1 });
+  return out;
+}
+
 export type Token =
   | { t: 'id'; v: string; s: number; e: number }
   | { t: 'num'; v: string; s: number; e: number }
@@ -65,6 +96,8 @@ export function tokenize(src: string): Token[] {
   while (i < src.length) {
     const c = src[i];
     if (/\s/.test(c)) { i++; continue; }
+    // YAML escapes of a double-quoted scalar (\n, \t, a trailing \ that folds the line) are layout, not CEL.
+    if (c === '\\') { i += 2; continue; }
     const s = i;
     if (/[A-Za-z_]/.test(c)) {
       while (i < src.length && /\w/.test(src[i])) i++;

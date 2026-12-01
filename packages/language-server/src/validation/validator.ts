@@ -21,6 +21,7 @@ import {
 import type { JsonSchema } from '../schemas/schemaLoader';
 import { validateReferences } from './referenceValidator';
 import { containsCelExpression, validateCelExpressions } from './celValidator';
+import { checkCelExpressions } from './celChecker';
 
 /** K8s envelope fields that are always allowed at root level. */
 const K8S_ENVELOPE_KEYS = new Set(['apiVersion', 'kind', 'metadata', 'status']);
@@ -90,16 +91,11 @@ export function validateDocument(
     });
   }
 
-  // The known-variable list is the ComponentType/Trait template context; other
-  // kinds (e.g. alert notification channels) template with their own variables.
+  // CEL in templates, checked against the variables and types the kind renders with.
   const kind = (schema as { 'x-openchoreo-kind'?: string })['x-openchoreo-kind'];
-  if (kind && !CEL_TEMPLATE_KINDS.has(kind)) {
-    return diagnostics.filter((d) => !d.message.startsWith('Unknown CEL variable'));
-  }
+  diagnostics.push(...checkCelExpressions(TextDocument.create(textDocument.uri, 'yaml', 1, text), kind));
   return diagnostics;
 }
-
-const CEL_TEMPLATE_KINDS = new Set(['ComponentType', 'ClusterComponentType', 'Trait', 'ClusterTrait']);
 
 function validateObject(
   node: YAMLMap,
