@@ -11,7 +11,7 @@
  * also need DEMO_WITH=copilot and a profile signed in to GitHub Copilot.
  */
 import type { Scene } from '../../demo';
-import { agentFixesYaml, agentTroubleshootsBuild } from './agentScenes';
+import { agentFixesYaml, agentPromotesInRepository, agentTroubleshootsBuild } from './agentScenes';
 import { aiCustomizations } from './aiCustomizations';
 import { chatAddYaml, troubleshootBuild } from './chatHandoffs';
 import { fixWithCopilot } from './fixWithCopilot';
@@ -27,4 +27,5 @@ export const aiScenes: Scene[] = [
   fixWithCopilot,
   agentTroubleshootsBuild,
   agentFixesYaml,
+  agentPromotesInRepository,
 ];

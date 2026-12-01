@@ -10,6 +10,7 @@ import type { Demo, Scene } from '../../demo';
 import { prepareChat, showFailedRun, troubleshootFailedRun } from './chatHandoffs';
 import { openTypo, showQuickFix, TYPO } from './fixWithCopilot';
 import { chatInput, closeChat, closePanel, freshChat } from './helpers';
+import { resetWorkspace as resetGitOpsWorkspace } from '../gitops/workspace';
 
 /** Troubleshoot with Copilot on the failed build, sent: the agent reads the run's logs and explains the cause. */
 export const agentTroubleshootsBuild: Scene = {
@@ -57,6 +58,36 @@ export const agentFixesYaml: Scene = {
     await demo.pause(1500);
     await demo.mark('key', lastResponse(demo));
     await demo.screenshot('fixed');
+    await demo.pause(1500);
+  },
+};
+
+/**
+ * In a GitOps repository, the agent releases the shop project and promotes it
+ * to staging with the extension's chat tools, which run occ in file-system mode.
+ *   DEMO_WITH=copilot,gitops-workspace DEMO_WORKSPACE=<the shop-gitops clone>
+ */
+export const agentPromotesInRepository: Scene = {
+  name: 'agent-promotes-in-repository',
+  title: 'The agent releases a project and promotes it to staging in the GitOps repository, with the files ready to commit',
+  requires: ['copilot', 'gitops-workspace'],
+  async setup(demo) {
+    resetGitOpsWorkspace();
+    await closePanel(demo);
+    await demo.command('View: Close All Editors');
+    await freshChat(demo);
+  },
+  teardown: async () => resetGitOpsWorkspace(),
+  async run(demo) {
+    await demo.click(chatInput(demo.page));
+    await demo.type('Release the shop project and promote it to staging in this repository #openchoreoGenerateReleases #openchoreoPromoteInRepository', 35);
+    await demo.pause(700);
+    await demo.press('Enter');
+    await waitForAnswer(demo);
+    await lastResponse(demo).getByText(/release-bindings|ReleaseBinding/).first().waitFor({ timeout: 30_000 });
+    await demo.pause(1500);
+    await demo.mark('key', lastResponse(demo));
+    await demo.screenshot('promoted-in-repository');
     await demo.pause(1500);
   },
 };

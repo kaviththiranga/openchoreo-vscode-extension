@@ -8,6 +8,7 @@ import { buildThisCommit, followAfterPush, linkedComponent } from './linkedCompo
 import { openShell } from './openShell';
 import { runLocally } from './runLocally';
 import { runtimeLogs } from './runtimeLogs';
+import { followLogs } from './followLogs';
 
 /** Linked components, local runs and debugging against environments, shells and runtime logs. */
 export const innerLoopScenes: Scene[] = [
@@ -18,5 +19,6 @@ export const innerLoopScenes: Scene[] = [
   runLocally,
   openShell,
   runtimeLogs,
+  followLogs,
   cloneSource,
 ];
