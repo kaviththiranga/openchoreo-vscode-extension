@@ -40,15 +40,8 @@ export function dynamicContext(
   document: TextDocument, position: Position, kind: string,
   liveNames: Record<string, string[]>, resourceSchemas: ResourceSchemaCache, data: CompletionData,
 ): Context {
-  const text = document.getText();
   const offset = document.offsetAt(position);
-  let parsed: ReturnType<typeof parseDocument> | undefined;
-  let doc: Record<string, unknown> = {};
-  try {
-    parsed = parseDocument(text);
-    const js = parsed.toJS({ maxAliasCount: 50 });
-    if (js && typeof js === 'object') doc = js as Record<string, unknown>;
-  } catch { /* half-typed: no data */ }
+  const { parsed, doc } = parsedData(document.getText());
 
   const file = sameFile(data.file ?? document);
   const names: Record<string, string[]> = { ...liveNames };
@@ -123,12 +116,41 @@ interface SameFile {
 }
 
 /** Resources declared in the file's other documents: names, type schemas and references. */
+/** The last document parsed, as YAML and as data (inlay hints ask once per list item). */
+let lastParse: { text: string; parsed?: ReturnType<typeof parseDocument>; doc: Record<string, unknown> } | undefined;
+
+function parsedData(text: string): { parsed?: ReturnType<typeof parseDocument>; doc: Record<string, unknown> } {
+  if (lastParse?.text === text) return lastParse;
+  let parsed: ReturnType<typeof parseDocument> | undefined;
+  let doc: Record<string, unknown> = {};
+  try {
+    parsed = parseDocument(text);
+    const js = parsed.toJS({ maxAliasCount: 50 });
+    if (js && typeof js === 'object') doc = js as Record<string, unknown>;
+  } catch { /* half-typed: no data */ }
+  lastParse = { text, parsed, doc };
+  return lastParse;
+}
+
+/** The last file scanned: completions, hovers and inlay hints ask again for the same text. */
+let lastScan: { uri: string; text: string; result: SameFile } | undefined;
+
 function sameFile(file: TextDocument): SameFile {
+  const text = file.getText();
+  if (lastScan?.uri === file.uri && lastScan.text === text) return lastScan.result;
+  const result = scanFile(file);
+  lastScan = { uri: file.uri, text, result };
+  return result;
+}
+
+function scanFile(file: TextDocument): SameFile {
   const out: SameFile = { names: {}, types: {}, details: { components: {}, projects: {}, resources: {}, endpoints: {} } };
-  for (const { document, kind } of isolatedDocuments(file)) {
+  const text = file.getText();
+  for (const { start, end, kind } of isolatedDocuments(file)) {
     if (!kind) continue;
     let res: Record<string, unknown> | undefined;
-    try { res = parseDocument(document.getText()).toJS() as Record<string, unknown>; } catch { continue; }
+    // Only data is needed here, so parse the document's own text, not its blanked copy of the file.
+    try { res = parseDocument(text.slice(start, end)).toJS() as Record<string, unknown>; } catch { continue; }
     const name = (res?.metadata as { name?: unknown } | undefined)?.name;
     if (typeof name !== 'string' || !name) continue;
     const spec = (res?.spec ?? {}) as Record<string, unknown>;

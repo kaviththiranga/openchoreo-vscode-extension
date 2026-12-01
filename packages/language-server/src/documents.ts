@@ -41,22 +41,40 @@ export function documentSegments(text: string): DocumentSegment[] {
   return segments;
 }
 
-/** `text` with everything outside `segment` replaced by spaces, line breaks kept. */
-export function isolate(text: string, segment: DocumentSegment): string {
-  const blank = (s: string) => s.replace(/[^\r\n]/g, ' ');
-  return blank(text.slice(0, segment.start)) + text.slice(segment.start, segment.end) + blank(text.slice(segment.end));
+/**
+ * `text` with every line turned into a comment of the same length (`#` and
+ * spaces), line breaks kept. The YAML parser is slow on long runs of
+ * whitespace-only lines and fast on comments.
+ */
+function blankAll(text: string): string {
+  return text.replace(/[^\r\n]+/g, (line) => `#${' '.repeat(line.length - 1)}`);
 }
+
+/** `text` with everything outside `segment` blanked (see blankAll), line breaks kept. */
+export function isolate(text: string, segment: DocumentSegment, blanked = blankAll(text)): string {
+  return blanked.slice(0, segment.start) + text.slice(segment.start, segment.end) + blanked.slice(segment.end);
+}
+
+/** The last file split: every request on a file splits it again, mostly unchanged. */
+let lastSplit: { file: TextDocument; text: string; result: IsolatedDocument[] } | undefined;
 
 /** Every YAML document of a file; a single-document file is returned as it is. */
 export function isolatedDocuments(file: TextDocument): IsolatedDocument[] {
   const text = file.getText();
+  if (lastSplit && lastSplit.text === text && lastSplit.file.uri === file.uri) {
+    // Same text: reuse the copies, but hand back this file object for a single document.
+    return lastSplit.result.length === 1 ? [{ ...lastSplit.result[0], document: file }] : lastSplit.result;
+  }
   const segments = documentSegments(text);
-  return segments.map((segment) => {
+  const blanked = segments.length > 1 ? blankAll(text) : '';
+  const result = segments.map((segment) => {
     const document = segments.length === 1
       ? file
-      : TextDocument.create(file.uri, file.languageId, file.version, isolate(text, segment));
-    return { ...segment, document, kind: detectCrdKind(document.getText()) };
+      : TextDocument.create(file.uri, file.languageId, file.version, isolate(text, segment, blanked));
+    return { ...segment, document, kind: detectCrdKind(text.slice(segment.start, segment.end)) };
   });
+  lastSplit = { file, text, result };
+  return result;
 }
 
 /** The YAML document an offset falls in (a `---` line belongs to the document after it). */
