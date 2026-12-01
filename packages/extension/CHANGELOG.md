@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 — 2026-12-01
+
+Follow your work to the end, preview what developers see in the portal, and Argo CD in the GitOps view.
+
+- **Build and deployment notifications**: builds you trigger and ReleaseBindings you save (Promote, Deploy, Roll Back) are followed in the status bar. When they finish you get a message with the next step: **View Logs** after a build; **Follow Logs** and **Show Resources** once a deployment is ready; the reason and **Troubleshoot with Copilot** when it is stuck. Settings `openchoreo.notifications.builds` and `openchoreo.notifications.deployments`
+- **Follow Runtime Logs**: runtime logs live, the last five minutes first and then new lines as they arrive, until you stop from the status bar. Also **Follow live** in View Runtime Logs
+- **Preview Portal Form**: beside a ComponentType, Trait, Workflow or other type, the form the portal builds from its `openAPIV3Schema`, with the portal's labels, sections and hints. Fill it in to see the values it sends and the checks it makes; it follows your edits and keeps what you typed
+- **Argo CD in the GitOps view**: Applications that deploy OpenChoreo resources, with sync, health, revision and each resource's status; **Sync** and **Open in Argo CD**. Read with `kubectl`, or through the Argo CD API when `openchoreo.gitops.argocd.server` is set (**Set Argo CD Token**)
+- **Chat tools** `#openchoreoGenerateReleases` and `#openchoreoPromoteInRepository`: agents write ComponentReleases and ReleaseBindings into a GitOps repository with occ, after asking; nothing is committed or applied. The OpenChoreo agents use them in GitOps repositories
+- Generate Releases now says when nothing changed since the last release, instead of "nothing generated"
+
 ## 0.6.0 — 2026-12-01
 
 For OpenChoreo 1.3.x, and now for 1.4 too: release lines, endpoints and the 1.4 schemas. The editor gets checks, Quick Fixes, rename, signature help, inlay hints and CodeLens.

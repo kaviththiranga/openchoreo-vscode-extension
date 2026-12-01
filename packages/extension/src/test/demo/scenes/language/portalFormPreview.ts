@@ -63,6 +63,21 @@ async function formFrame(demo: Demo): Promise<Frame> {
 }
 
 /**
+ * Wait for `selector` (with `text`) in the form. Each edit of the YAML can
+ * render the form again in a new frame, so look the frame up on every try.
+ */
+async function waitInForm(demo: Demo, selector: string, text?: string | RegExp, timeoutMs = 15_000): Promise<Frame> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const frame = await formFrame(demo);
+    const found = await frame.locator(selector, text ? { hasText: text } : {}).first()
+      .waitFor({ timeout: 1_500 }).then(() => true, () => false);
+    if (found) return frame;
+    if (Date.now() > deadline) throw new Error(`no ${selector}${text ? ` with ${text}` : ''} in the Portal Form preview`);
+  }
+}
+
+/**
  * Preview Portal Form: the form the portal builds from a type's
  * openAPIV3Schema, beside the YAML. Fill it in, add an item, see the values it
  * sends and the checks it makes; add a property and the form follows.
@@ -125,12 +140,9 @@ export const portalFormPreview: Scene = {
     await demo.page.locator('[id="status.editor.selection"]', { hasText: `Ln ${line},` }).waitFor({ timeout: 5_000 });
     await newLine(demo, 8);
     await demo.type('healthPath: {type: string, default: /healthz}', 60);
-    frame = await formFrame(demo);
-    await frame.locator('.field[data-key=healthPath]').waitFor({ timeout: 10_000 });
-    // What was typed before the schema changed is still there.
-    await frame.locator('#values', { hasText: /port: 8080[\s\S]*public-api/ }).waitFor({ timeout: 5_000 });
-    // …and the new field starts from its default.
-    await frame.locator('#values', { hasText: 'healthPath: /healthz' }).waitFor({ timeout: 5_000 });
+    // The new field starts from its default, and what was typed before the schema changed is still there.
+    await waitInForm(demo, '#values', 'healthPath: /healthz');
+    frame = await waitInForm(demo, '#values', /port: 8080[\s\S]*public-api/);
     await demo.pause(900);
     await demo.mark('new-field', frame.locator('.field[data-key=healthPath]'));
     await holdWithStill(demo, 'form-new-field', 1800);

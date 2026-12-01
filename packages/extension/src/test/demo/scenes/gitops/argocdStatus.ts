@@ -58,8 +58,9 @@ export const argocdStatus: Scene = {
 
     // Sync and Open in Argo CD sit on the row.
     await glide(demo, app);
-    await app.locator('.action-label[aria-label="Sync"]').waitFor({ timeout: 5_000 });
-    await glide(demo, app.locator('.action-label[aria-label="Sync"]'));
+    const sync = app.locator('.actions .action-label').first();
+    await sync.waitFor({ state: 'visible', timeout: 5_000 });
+    await glide(demo, sync);
     await demo.pause(1400);
     await hideCursor(demo);
     await demo.pause(600);
