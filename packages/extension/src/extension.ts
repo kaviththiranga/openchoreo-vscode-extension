@@ -33,6 +33,7 @@ import { registerMcpServers } from './mcp/mcpProvider';
 import { getOccBinaryPath } from './cli/cliPath';
 import { registerTerminalPath } from './cli/terminalPath';
 import { registerLanguageModelTools } from './ai/tools';
+import { ActivityFollower } from './notifications/activityFollower';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -159,12 +160,20 @@ export async function activate(
   );
 
   // Register virtual filesystem provider for resource editing
+  // Builds and deployments started from the editor, followed to the end
+  const activity = new ActivityFollower(apiClientManager, workflowRunService);
+  context.subscriptions.push(
+    activity,
+    vscode.commands.registerCommand('openchoreo.followActivity', (resource: Record<string, unknown>) => activity.followSaved(resource)),
+  );
+
   const fsProvider = new OpenChoreoFileSystemProvider(
     apiClientManager,
-    () => {
+    (resource) => {
       resourceExplorer.refresh();
       infrastructureExplorer.refresh();
       clusterExplorer.refresh();
+      activity.followSaved(resource);
     },
   );
   context.subscriptions.push(
@@ -212,7 +221,7 @@ export async function activate(
   const componentSources = new ComponentSourceService(authProvider, apiClientManager);
   const componentLinks = new ComponentLinkService(authProvider, componentSources);
   context.subscriptions.push(componentLinks);
-  const buildFollower = new BuildFollower(componentLinks, apiClientManager, workflowRunService);
+  const buildFollower = new BuildFollower(componentLinks, apiClientManager, workflowRunService, activity);
   context.subscriptions.push(buildFollower);
   registerLinkedComponentCommands(context, componentLinks, buildFollower);
   registerCloneSource(context, {

@@ -10,15 +10,14 @@ import * as vscode from 'vscode';
 import type { ApiClientManager } from '../api/apiClient';
 import { newRunName, type WorkflowRunService } from '../services/workflowRunService';
 import { log } from '../logging/logger';
-import type { ResourceNodeData } from '../treeView/types';
 import type { ComponentLink, ComponentLinkService, PushEvent } from './componentLinks';
 import type { SourcedComponent } from './componentSources';
 import { readPath, writePath } from './repositoryFields';
 import type { GitRepository } from '../git/gitApi';
+import type { ActivityFollower, ActivityStatus, Outcome } from '../notifications/activityFollower';
 
 const POLL_MS = 5_000;
 const FIND_TIMEOUT_MS = 3 * 60_000;
-const FOLLOW_TIMEOUT_MS = 60 * 60_000;
 
 interface RunItem {
   metadata?: { name?: string; creationTimestamp?: string };
@@ -26,14 +25,8 @@ interface RunItem {
   status?: { phase?: string };
 }
 
-export type RunOutcome = 'succeeded' | 'failed' | 'running';
-
-export function runOutcome(phase: string | undefined): RunOutcome {
-  if (!phase) return 'running';
-  if (/^(succeeded|completed|success)$/i.test(phase)) return 'succeeded';
-  if (/^(failed|error|cancelled|canceled|aborted)$/i.test(phase)) return 'failed';
-  return 'running';
-}
+export { runOutcome } from '../notifications/activityFollower';
+export type RunOutcome = Outcome;
 
 /** The run built from `commit`: its commit parameter matches, else the first run created after `since`. */
 export function findRunForCommit(
@@ -73,13 +66,12 @@ export function parametersForCommit(
 
 export class BuildFollower implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
-  private readonly following = new Map<string, BuildStatus>();
-  private disposed = false;
 
   constructor(
     private readonly links: ComponentLinkService,
     private readonly apiClientManager: ApiClientManager,
     private readonly runs: WorkflowRunService,
+    private readonly activity: ActivityFollower,
   ) {
     this.disposables.push(links.onDidPush((e) => void this.onPush(e)));
   }
@@ -174,20 +166,15 @@ export class BuildFollower implements vscode.Disposable {
     }
   }
 
-  /** One status bar item per component; a newer follow of the same component replaces it. */
-  private status(component: SourcedComponent): BuildStatus {
-    const key = `${component.namespace}/${component.name}`;
-    this.following.get(key)?.dispose();
-    const status = new BuildStatus(() => this.following.get(key) === status && this.following.delete(key));
-    this.following.set(key, status);
-    return status;
+  private status(component: SourcedComponent): ActivityStatus {
+    return this.activity.status(`build:${component.namespace}/${component.name}`);
   }
 
   private async findAndFollow(component: SourcedComponent, commit: string, since: number): Promise<void> {
     const status = this.status(component);
-    status.show(`$(sync~spin) ${component.name}: waiting for the build of ${short(commit)}`);
+    status.show(`$(sync~spin) ${component.name}: waiting for the build of ${short(commit)}`, 'Waiting for auto-build to start');
     const deadline = Date.now() + FIND_TIMEOUT_MS;
-    while (Date.now() < deadline && status.active && !this.disposed) {
+    while (Date.now() < deadline && status.active && !this.activity.isDisposed) {
       try {
         const run = findRunForCommit(await this.listRuns(component), component, commit, since);
         const name = run?.metadata?.name;
@@ -200,42 +187,13 @@ export class BuildFollower implements vscode.Disposable {
     status.dispose();
   }
 
-  private async followRun(component: SourcedComponent, runName: string, commit: string, status = this.status(component)): Promise<void> {
-    const node = runNode(component, runName);
-    const deadline = Date.now() + FOLLOW_TIMEOUT_MS;
-    status.show(`$(sync~spin) ${component.name}: building ${short(commit)}`, node);
-    while (Date.now() < deadline && status.active && !this.disposed) {
-      let phase: string | undefined;
-      try {
-        phase = (await this.runs.getStatus(component.namespace, runName))?.status;
-      } catch (err) {
-        log.error(`Reading build ${runName} failed`, err);
-      }
-      const outcome = runOutcome(phase);
-      if (outcome === 'succeeded') {
-        status.finish(`$(check) ${component.name}: built ${short(commit)}`, node);
-        const LOGS = 'View Logs';
-        const choice = await vscode.window.showInformationMessage(`${component.name} built from ${short(commit)}.`, LOGS);
-        if (choice === LOGS) void vscode.commands.executeCommand('openchoreo.viewWorkflowRunLogs', node);
-        return;
-      }
-      if (outcome === 'failed') {
-        status.finish(`$(error) ${component.name}: build of ${short(commit)} ${phase?.toLowerCase()}`, node);
-        const LOGS = 'View Logs';
-        const ASK = 'Troubleshoot with Copilot';
-        const choice = await vscode.window.showErrorMessage(
-          `The build of ${component.name} from ${short(commit)} ${phase?.toLowerCase()}.`,
-          LOGS,
-          ASK,
-        );
-        if (choice === LOGS) void vscode.commands.executeCommand('openchoreo.viewWorkflowRunLogs', node);
-        if (choice === ASK) void vscode.commands.executeCommand('openchoreo.troubleshootWithCopilot', { ...node, statusPhase: phase });
-        return;
-      }
-      if (phase) status.show(`$(sync~spin) ${component.name}: building ${short(commit)} (${phase})`, node);
-      await delay(POLL_MS);
-    }
-    status.dispose();
+  private followRun(component: SourcedComponent, runName: string, commit: string, status = this.status(component)): Promise<void> {
+    return this.activity.followBuild(
+      { namespace: component.namespace, project: component.project, component: component.name },
+      runName,
+      { building: `${component.name}: building ${short(commit)}`, built: `${component.name} built from ${short(commit)}` },
+      status,
+    );
   }
 
   private async listRuns(component: SourcedComponent): Promise<RunItem[]> {
@@ -251,52 +209,8 @@ export class BuildFollower implements vscode.Disposable {
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.following.forEach((status) => status.dispose());
     this.disposables.forEach((d) => d.dispose());
   }
-}
-
-class BuildStatus implements vscode.Disposable {
-  private readonly item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 98);
-  active = true;
-
-  constructor(private readonly onDispose: () => void) {
-    this.item.name = 'OpenChoreo Build';
-  }
-
-  show(text: string, node?: ResourceNodeData): void {
-    this.item.text = text;
-    this.item.tooltip = node ? `Workflow run ${node.resourceName}. Click for logs.` : 'Waiting for auto-build to start';
-    this.item.command = node ? { title: 'View Logs', command: 'openchoreo.viewWorkflowRunLogs', arguments: [node] } : undefined;
-    this.item.show();
-  }
-
-  /** Show the result for a minute, then go away. */
-  finish(text: string, node: ResourceNodeData): void {
-    this.show(text, node);
-    this.active = false;
-    setTimeout(() => this.dispose(), 60_000);
-  }
-
-  dispose(): void {
-    this.active = false;
-    this.item.dispose();
-    this.onDispose();
-  }
-}
-
-function runNode(component: SourcedComponent, runName: string): ResourceNodeData {
-  return {
-    label: runName,
-    type: 'workflow-run',
-    contextValue: 'workflow-run',
-    namespace: component.namespace,
-    project: component.project,
-    component: component.name,
-    resourceName: runName,
-    childrenMode: 'none',
-  };
 }
 
 async function push(repo: GitRepository): Promise<boolean> {

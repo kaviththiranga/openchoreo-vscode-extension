@@ -869,7 +869,7 @@ export function registerCommands(
           }
 
           const runName = newRunName(node.component);
-          await workflowRunService.createWorkflowRun(ns, {
+          const run = {
             metadata: {
               name: runName,
               namespace: ns,
@@ -885,12 +885,15 @@ export function registerCommands(
                 ...(wf.parameters ? { parameters: wf.parameters } : {}),
               },
             },
-          });
+          };
+          await workflowRunService.createWorkflowRun(ns, run);
 
           vscode.window.showInformationMessage(
             `Build triggered: '${runName}' using workflow '${wf.name}'.`,
           );
           resourceExplorer.refresh();
+          // Status bar progress and a message when it ends
+          void vscode.commands.executeCommand('openchoreo.followActivity', { kind: 'WorkflowRun', ...run });
         } catch (error) {
           vscode.window.showErrorMessage(
             `Failed to trigger build: ${error instanceof Error ? error.message : 'Unknown error'}`,

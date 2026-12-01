@@ -126,7 +126,8 @@ export class OpenChoreoFileSystemProvider implements vscode.FileSystemProvider {
 
   constructor(
     private readonly apiClientManager: ApiClientManager,
-    private readonly onResourceSaved?: () => void,
+    /** After a save reaches the cluster, with what was saved. */
+    private readonly onResourceSaved?: (resource: Record<string, unknown>) => void,
   ) {}
 
   /** Store scaffold content for a URI so readFile returns it instead of fetching from API. */
@@ -416,7 +417,7 @@ export class OpenChoreoFileSystemProvider implements vscode.FileSystemProvider {
     }
 
     // Refresh tree views
-    this.onResourceSaved?.();
+    this.onResourceSaved?.(resource);
   }
 
   // --- Unsupported operations ---

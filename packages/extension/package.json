@@ -1050,6 +1050,16 @@
           "default": true,
           "markdownDescription": "After you push a linked component's branch, follow the build auto-build starts for the commit in the status bar (or offer to build it when auto-build is off)."
         },
+        "openchoreo.notifications.builds": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Follow builds you start from the editor in the status bar and show a message with **View Logs** when they finish."
+        },
+        "openchoreo.notifications.deployments": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After you deploy, promote or roll back, follow the ReleaseBinding in the status bar and show a message when it is ready or stuck."
+        },
         "openchoreo.localDev.keepTunnelsOpen": {
           "type": "boolean",
           "default": false,
