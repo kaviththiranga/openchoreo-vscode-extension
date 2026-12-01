@@ -13,6 +13,7 @@ import { registerDefinitions } from './definitions';
 import { registerGenerateCommands } from './generate';
 import { GitOpsRepoIndex } from './repoIndex';
 import { GitOpsSyncView } from './syncView';
+import { ArgoCdClient } from './argoStatus';
 
 export function registerGitOps(
   context: vscode.ExtensionContext,
@@ -37,10 +38,49 @@ export function registerGitOps(
     resolveNode: deps.resolveNode,
   });
 
-  const syncView = new GitOpsSyncView(repoIndex, deps.apiClientManager, deps.authProvider);
+  const argo = new ArgoCdClient(context.secrets);
+  const syncView = new GitOpsSyncView(repoIndex, deps.apiClientManager, deps.authProvider, argo);
   context.subscriptions.push(
     syncView,
     vscode.commands.registerCommand('openchoreo.gitopsCheckSync', () => syncView.check(true)),
+    vscode.commands.registerCommand('openchoreo.argocdSync', async (node: unknown) => {
+      const app = syncView.argoAppOf(node);
+      if (!app) return;
+      const SYNC = 'Sync';
+      const choice = await vscode.window.showInformationMessage(
+        `Sync Argo CD Application ${app.name}?`,
+        { modal: true, detail: `Argo CD applies ${app.repoURL ?? 'its source'}${app.path ? ` / ${app.path}` : ''} at ${app.targetRevision ?? 'the target revision'} to the cluster now.` },
+        SYNC,
+      );
+      if (choice !== SYNC) return;
+      try {
+        await argo.sync(app);
+        vscode.window.showInformationMessage(`Argo CD is syncing ${app.name}.`);
+        setTimeout(() => void syncView.loadArgo(), 3_000);
+      } catch (err) {
+        vscode.window.showErrorMessage(`Sync failed: ${err instanceof Error ? err.message : err}`);
+      }
+    }),
+    vscode.commands.registerCommand('openchoreo.argocdOpen', (node: unknown) => {
+      const app = syncView.argoAppOf(node);
+      const url = app && argo.webUrl(app);
+      if (url) void vscode.env.openExternal(vscode.Uri.parse(url));
+    }),
+    vscode.commands.registerCommand('openchoreo.argocdRefresh', () => syncView.loadArgo()),
+    vscode.commands.registerCommand('openchoreo.setArgoCdToken', async () => {
+      const token = await vscode.window.showInputBox({
+        title: 'Argo CD token',
+        prompt: 'An Argo CD API token (argocd account generate-token). Leave empty to remove the saved one.',
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (token === undefined) return;
+      await argo.setToken(token.trim() || undefined);
+      if (!argo.server && token.trim()) {
+        vscode.window.showInformationMessage('Token saved. Set openchoreo.gitops.argocd.server to read Argo CD through its API.');
+      }
+      void syncView.loadArgo();
+    }),
   );
   registerGenerateCommands(context, { repoIndex, resolveBinary: deps.resolveBinary });
   registerDefinitions(context, { repoIndex, namespace: () => deps.authProvider.getContextInfo()?.namespace, enabled: () => !deps.languageServerActive?.() });

@@ -586,6 +586,29 @@
         "icon": "$(history)"
       },
       {
+        "command": "openchoreo.argocdSync",
+        "title": "Sync",
+        "category": "Argo CD",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "openchoreo.argocdOpen",
+        "title": "Open in Argo CD",
+        "category": "Argo CD",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "openchoreo.argocdRefresh",
+        "title": "Refresh Argo CD Status",
+        "category": "OpenChoreo",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "openchoreo.setArgoCdToken",
+        "title": "Set Argo CD Token",
+        "category": "OpenChoreo"
+      },
+      {
         "command": "openchoreo.previewPortalForm",
         "title": "Preview Portal Form",
         "category": "OpenChoreo",
@@ -881,6 +904,21 @@
       ],
       "view/item/context": [
         {
+          "command": "openchoreo.argocdSync",
+          "when": "view == openchoreo.gitops && viewItem =~ /^argocdApp/",
+          "group": "inline@1"
+        },
+        {
+          "command": "openchoreo.argocdOpen",
+          "when": "view == openchoreo.gitops && viewItem == argocdApp_web",
+          "group": "inline@2"
+        },
+        {
+          "command": "openchoreo.argocdRefresh",
+          "when": "view == openchoreo.gitops && viewItem == argocdRoot",
+          "group": "inline@1"
+        },
+        {
           "command": "openchoreo.compareWithCluster",
           "when": "view == openchoreo.gitops && viewItem =~ /^gitopsEntry/",
           "group": "inline"
@@ -950,6 +988,14 @@
         },
         {
           "command": "openchoreo.showRendered",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.argocdSync",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.argocdOpen",
           "when": "false"
         },
         {
@@ -1061,6 +1107,21 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Add the occ CLI the extension uses to the `PATH` of integrated terminals, so commands run by agents and skills find it."
+        },
+        "openchoreo.gitops.argocd.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show Argo CD Applications that deploy OpenChoreo resources in the GitOps view, with their sync and health."
+        },
+        "openchoreo.gitops.argocd.server": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Argo CD server URL, e.g. `https://argocd.example.com`. When set, the GitOps view reads Applications through the Argo CD API (token: **OpenChoreo: Set Argo CD Token**). When empty, it reads them with `kubectl`."
+        },
+        "openchoreo.gitops.argocd.kubeContext": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "kubeconfig context for reading Argo CD Applications with `kubectl`. Empty uses the current context."
         },
         "openchoreo.gitops.mode": {
           "type": "string",
