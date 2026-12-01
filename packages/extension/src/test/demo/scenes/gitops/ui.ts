@@ -5,6 +5,7 @@
 /// <reference lib="dom" />
 
 /** Workbench helpers for the GitOps scenes. */
+import * as path from 'path';
 import type { FrameLocator, Locator, Page } from 'playwright-core';
 import type { Demo } from '../../demo';
 
@@ -46,7 +47,9 @@ async function showExplorer(demo: Demo, width: number, files: boolean): Promise<
   await sidebarWidth(page, width);
   await setPane(page, /^\s*Outline/i, false);
   await setPane(page, /^\s*Timeline/i, false);
-  await setPane(page, /shop-gitops/i, files);
+  // The folder's pane is titled with its name: shop-gitops for most GitOps scenes.
+  const folder = path.basename(process.env.DEMO_WORKSPACE ?? 'shop-gitops').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await setPane(page, new RegExp(`^\\s*${folder}`, 'i'), files);
   await setPane(page, /OpenChoreo GitOps/i, !files);
   await demo.pause(300);
 }

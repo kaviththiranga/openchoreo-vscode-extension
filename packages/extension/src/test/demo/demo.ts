@@ -16,9 +16,10 @@ import type { CDPSession, ElectronApplication, Locator, Page } from 'playwright-
 /**
  * What a scene needs beyond VS Code: `cluster` (the occ login), `workspace` (DEMO_WORKSPACE is a
  * folder made by demo/seed/workspaces-<area>.sh), `gitops-workspace` (a Flux-synced GitOps clone),
- * `copilot` (a signed-in profile), `manual` (a person at the window).
+ * `copilot` (a signed-in profile), `manual` (a person at the window), `argocd` (KUBECONFIG reaches a
+ * cluster with Argo CD Applications and DEMO_WORKSPACE is a clone of the repository they sync).
  */
-export type Requirement = 'cluster' | 'workspace' | 'copilot' | 'manual' | 'gitops-workspace';
+export type Requirement = 'cluster' | 'workspace' | 'copilot' | 'manual' | 'gitops-workspace' | 'argocd';
 
 export interface Scene {
   name: string;
