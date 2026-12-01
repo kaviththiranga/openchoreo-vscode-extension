@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-01
+
+For OpenChoreo 1.3.x, like 0.4.0. Completions in the bundled language server, much deeper.
 
 - **Completions, much deeper** (bundled language server):
   - CEL completions generated from OpenChoreo v1.3.3's template contexts: variables per kind, typed fields, helper macros with result types, lambda and `forEach` variables, `resource` / `applied` / `externalRefs` where they apply, keys in `['…']`, and methods by type
