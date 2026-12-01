@@ -141,7 +141,9 @@ connection.onHover((params): Hover | null => {
 
   const { document: current, kind } = documentAt(document, document.offsetAt(params.position));
   const schema = kind ? schemas[kind] : undefined;
-  return schema ? getHoverInfo(current, params.position, schema) : null;
+  return schema ? getHoverInfo(current, params.position, schema, {
+    kind, resourceNames, resourceSchemas, details: resourceDetails, file: document,
+  }) : null;
 });
 
 // Provide document symbols (outline view, breadcrumbs)

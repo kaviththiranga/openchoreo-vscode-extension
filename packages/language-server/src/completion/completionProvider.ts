@@ -9,30 +9,15 @@
  */
 import { CompletionItem, CompletionItemKind, InsertTextFormat, MarkupKind, Position, TextEdit } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { isMap, isSeq, parseDocument, type Node as YamlNode } from 'yaml';
 import type { JsonSchema, CrdSchemaMap } from '../schemas/schemaLoader';
 import { OPENCHOREO_CRD_KINDS } from '../validation/crdDetector';
-import { isolatedDocuments } from '../documents';
 import { getCelCompletions } from './cel';
-import { ITEM, readCursor, type Cursor, type PathSegment } from './cursor';
-import { nodeAt, normalize, type DynamicContext, type Node, type ResourceDetails, type Schema } from './schemaWalk';
+import { dynamicContext, type CompletionData, type Context, type ResourceSchemaCache } from './context';
+import { readCursor, type Cursor } from './cursor';
+import { nodeAt, normalize, type Node, type Schema } from './schemaWalk';
 
 export type { ResourceDetails } from './schemaWalk';
-
-/** Cached resource schemas from the extension (parameters / environmentConfigs openAPIV3Schema by kind and name). */
-export type ResourceSchemaCache = Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
-
-/** Live data and the whole file, for completions that look beyond the schema. */
-export interface CompletionData {
-  resourceNames?: Record<string, string[]>;
-  resourceSchemas?: ResourceSchemaCache;
-  /** Components, projects and resources with the references completions follow. */
-  details?: ResourceDetails;
-  /** Every CRD schema, for scaffolds of new documents. */
-  schemas?: CrdSchemaMap;
-  /** The whole file, when `document` is one of its YAML documents. */
-  file?: TextDocument;
-}
+export type { CompletionData, ResourceSchemaCache } from './context';
 
 const API_VERSION = 'openchoreo.dev/v1alpha1';
 
@@ -111,142 +96,6 @@ export function getCompletionItems(
   // Scoped names replace the schema's unscoped list of the same kind.
   if (scoped.length) return [...scoped, ...values.filter((v) => v.kind !== CompletionItemKind.Reference && !scoped.some((o) => o.label === v.label))];
   return values;
-}
-
-// ---------------------------------------------------------------------------
-// Context: the document as data, same-file resources, live names and schemas
-
-interface Context {
-  kind: string;
-  names: Record<string, string[]>;
-  doc: Record<string, unknown>;
-  dynamic: DynamicContext;
-}
-
-function dynamicContext(
-  document: TextDocument, position: Position, kind: string,
-  liveNames: Record<string, string[]>, resourceSchemas: ResourceSchemaCache, data: CompletionData,
-): Context {
-  const text = document.getText();
-  const offset = document.offsetAt(position);
-  let parsed: ReturnType<typeof parseDocument> | undefined;
-  let doc: Record<string, unknown> = {};
-  try {
-    parsed = parseDocument(text);
-    const js = parsed.toJS({ maxAliasCount: 50 });
-    if (js && typeof js === 'object') doc = js as Record<string, unknown>;
-  } catch { /* half-typed: no data */ }
-
-  const file = sameFile(data.file ?? document);
-  const names: Record<string, string[]> = { ...liveNames };
-  for (const [k, v] of Object.entries(file.names)) names[k] = [...new Set([...(names[k] ?? []), ...v])];
-  const details: ResourceDetails = {
-    components: { ...data.details?.components, ...file.details.components },
-    projects: { ...data.details?.projects, ...file.details.projects },
-    resources: { ...data.details?.resources, ...file.details.resources },
-  };
-
-  const sectionOf = (k: string, name: string, section: 'parameters' | 'environmentConfigs') =>
-    (file.types[k]?.[name]?.[section] ?? resourceSchemas[k]?.[name]?.[section]) as Schema | undefined;
-
-  const dynamic: DynamicContext = {
-    kind,
-    doc,
-    details,
-    itemAt: (path) => itemAt(parsed, path, offset),
-    typeSchema: (kinds, name, section) => {
-      for (const k of kinds) {
-        const s = sectionOf(k, name, section);
-        if (s && typeof s === 'object') return { schema: s, root: s, source: `${k} ${name}` };
-      }
-      return undefined;
-    },
-    mergedSchemas: (kinds, section) => {
-      const properties: Record<string, Schema> = {};
-      const defs: Record<string, Schema> = {};
-      for (const k of kinds) {
-        for (const name of new Set([...Object.keys(resourceSchemas[k] ?? {}), ...Object.keys(file.types[k] ?? {})])) {
-          const s = sectionOf(k, name, section);
-          if (!s || typeof s !== 'object') continue;
-          for (const [p, v] of Object.entries(s.properties ?? {})) properties[p] ??= v;
-          Object.assign(defs, s.$defs ?? {});
-        }
-      }
-      if (!Object.keys(properties).length) return undefined;
-      const schema: Schema = { type: 'object', properties, $defs: defs };
-      return { schema, root: schema, source: `any ${kinds.join(' or ')}` };
-    },
-  };
-  return { kind, names, doc, dynamic };
-}
-
-/** The data of the list item on `path` (its last `[]`) that holds the offset. */
-function itemAt(parsed: ReturnType<typeof parseDocument> | undefined, path: PathSegment[], offset: number): Record<string, unknown> | undefined {
-  if (!parsed) return undefined;
-  const last = path.lastIndexOf(ITEM);
-  if (last < 0) return undefined;
-  let node = parsed.contents as YamlNode | null;
-  for (let i = 0; i <= last && node; i++) {
-    const seg = path[i];
-    if (seg === ITEM) {
-      if (!isSeq(node)) return undefined;
-      // The last item starting before the cursor (a half-typed line can sit past its parsed end).
-      let found: YamlNode | null = null;
-      for (const item of node.items as YamlNode[]) if (item?.range && item.range[0] <= offset) found = item;
-      node = found;
-    } else {
-      node = isMap(node) ? (node.get(seg, true) as YamlNode | null) : null;
-    }
-  }
-  const js = node && isMap(node) ? node.toJS(parsed) : undefined;
-  return js && typeof js === 'object' ? (js as Record<string, unknown>) : undefined;
-}
-
-interface SameFile {
-  names: Record<string, string[]>;
-  types: Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
-  details: Required<ResourceDetails>;
-}
-
-/** Resources declared in the file's other documents: names, type schemas and references. */
-function sameFile(file: TextDocument): SameFile {
-  const out: SameFile = { names: {}, types: {}, details: { components: {}, projects: {}, resources: {} } };
-  for (const { document, kind } of isolatedDocuments(file)) {
-    if (!kind) continue;
-    let res: Record<string, unknown> | undefined;
-    try { res = parseDocument(document.getText()).toJS() as Record<string, unknown>; } catch { continue; }
-    const name = (res?.metadata as { name?: unknown } | undefined)?.name;
-    if (typeof name !== 'string' || !name) continue;
-    const spec = (res?.spec ?? {}) as Record<string, unknown>;
-    const workloadType = typeof spec.workloadType === 'string' ? spec.workloadType : undefined;
-    // References name component types as <workloadType>/<name>.
-    const ref = (kind === 'ComponentType' || kind === 'ClusterComponentType') && workloadType ? `${workloadType}/${name}` : name;
-    (out.names[kind] ??= []).push(ref);
-    const section = (s: unknown) => (s as { openAPIV3Schema?: unknown } | undefined)?.openAPIV3Schema;
-    if (spec.parameters !== undefined || spec.environmentConfigs !== undefined) {
-      (out.types[kind] ??= {})[name] = { parameters: section(spec.parameters), environmentConfigs: section(spec.environmentConfigs) };
-    }
-    const owner = (spec.owner ?? {}) as Record<string, unknown>;
-    const reference = (v: unknown) => (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string' ? (v as { kind?: string; name: string }) : undefined);
-    if (kind === 'Component') {
-      out.details.components[name] = {
-        project: typeof owner.projectName === 'string' ? owner.projectName : undefined,
-        componentType: reference(spec.componentType),
-        workflow: reference(spec.workflow),
-        traits: Array.isArray(spec.traits) ? spec.traits.filter((t) => reference(t)) as Array<{ kind?: string; name: string; instanceName?: string }> : [],
-      };
-      if (typeof owner.projectName === 'string') (out.names[`Component:${owner.projectName}`] ??= []).push(name);
-    }
-    if (kind === 'Project') out.details.projects[name] = { type: reference(spec.type) };
-    if (kind === 'Resource') out.details.resources[name] = { project: typeof owner.projectName === 'string' ? owner.projectName : undefined, type: reference(spec.type) };
-    if (kind === 'Workload' && typeof owner.componentName === 'string' && spec.endpoints && typeof spec.endpoints === 'object') {
-      (out.names[`Endpoint:${owner.componentName}`] ??= []).push(...Object.keys(spec.endpoints as object));
-    }
-    if (kind === 'SecretReference' && Array.isArray(spec.data)) {
-      out.names[`SecretReferenceKey:${name}`] = spec.data.flatMap((d) => (typeof d?.secretKey === 'string' ? [d.secretKey] : []));
-    }
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
