@@ -13,7 +13,7 @@ import { isMap, isSeq, parseDocument, type Node as YamlNode, type YAMLMap } from
 import { GLOBALS, KEYWORDS, METHODS, NAMESPACES, PLATFORM_LABELS, type Callable } from './catalog';
 import { analyze, celRegionAt, chainBefore, tokenize, type Analysis, type Segment } from './scan';
 import {
-  contextVariables, DYN, elementOf, evaluate, fieldsOf, forEachItem, label, macrosOf, OC_FUNCTIONS,
+  contextVariables, DYN, elementOf, evaluate, fieldsOf, forEachItem, hasContext, label, macrosOf, OC_FUNCTIONS,
   receiverKind, valueOf, type CelType, type SchemaSources, type Variable,
 } from './types';
 
@@ -24,6 +24,7 @@ export const CONTEXT_BY_KIND: Record<string, string> = {
   ResourceType: 'resource', ClusterResourceType: 'resource',
   ProjectType: 'project', ClusterProjectType: 'project',
   Workflow: 'workflow', ClusterWorkflow: 'workflow',
+  EndpointType: 'endpoint', ClusterEndpointType: 'endpoint',
 };
 
 export { celRegionAt };
@@ -59,7 +60,7 @@ export function getCelCompletions(document: TextDocument, offset: number, kind: 
  */
 export function celVariables(text: string, start: number, kind: string | undefined): Record<string, Variable> | undefined {
   const context = kind ? CONTEXT_BY_KIND[kind] : undefined;
-  if (!context) return undefined;
+  if (!context || !hasContext(context)) return undefined;
   const { root, ancestors } = locate(text, start - 2);
   const spec = root?.spec as Record<string, unknown> | undefined;
   const schemas: SchemaSources = {

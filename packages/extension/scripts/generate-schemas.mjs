@@ -5,11 +5,14 @@
  * Regenerates schemas/*.json from the OpenChoreo CRDs at a release tag.
  *
  *   node scripts/generate-schemas.mjs --openchoreo ~/git/openchoreo --ref v1.3.3
+ *   node scripts/generate-schemas.mjs --openchoreo ~/git/openchoreo --ref v1.4.0-m.3 --out 1.4
  *
  * Reads config/crd/bases/*.yaml from a local openchoreo checkout (via git, so
  * any fetched tag works without checking it out), converts each CRD's
  * openAPIV3Schema to the JSON Schema dialect the language server reads, and
- * re-applies the resource references in schemas/refs.json.
+ * re-applies the resource references in schemas/refs.json. `--out` writes into
+ * a subfolder of schemas/ (one per OpenChoreo minor version after the base set).
+ * A refs.json key ending in `@<major>.<minor>` applies from that version on.
  */
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -26,6 +29,8 @@ function arg(name, fallback) {
 }
 const repo = arg('openchoreo');
 const ref = arg('ref', 'v1.3.3');
+const outDir = path.join(schemasDir, arg('out', ''));
+const [, major, minor] = /^v?(\d+)\.(\d+)/.exec(ref) ?? [];
 if (!repo) {
   console.error('usage: generate-schemas.mjs --openchoreo <path-to-openchoreo-checkout> [--ref <tag>]');
   process.exit(1);
@@ -117,13 +122,17 @@ for (const file of crdFiles) {
     required,
   };
 
-  for (const [dotted, refKind] of Object.entries(refs[kind] ?? {})) {
+  for (const [key, refKind] of Object.entries(refs[kind] ?? {})) {
+    const [dotted, since] = key.split('@');
+    const [sinceMajor, sinceMinor] = (since ?? '0.0').split('.').map(Number);
+    if (sinceMajor > +major || (sinceMajor === +major && sinceMinor > +minor)) continue;
     const target = nodeAt(schema, dotted);
     if (!target) throw new Error(`refs.json: ${kind} has no field ${dotted} at ${ref}`);
     target['x-openchoreo-ref'] = refKind;
   }
 
-  fs.writeFileSync(path.join(schemasDir, `${kind.toLowerCase()}.json`), `${JSON.stringify(schema, null, 2)}\n`);
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, `${kind.toLowerCase()}.json`), `${JSON.stringify(schema, null, 2)}\n`);
   kinds.push(kind);
 }
 console.log(`Generated ${kinds.length} schemas from ${ref}: ${kinds.join(', ')}`);

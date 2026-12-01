@@ -907,6 +907,21 @@
           "default": "auto",
           "markdownDescription": "Which language server to run. `occ lsp` adds Go to Definition across resources, CEL suggestions and rendering validation; the bundled server validates, completes and describes resources from their schemas."
         },
+        "openchoreo.schemaVersion": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "1.3",
+            "1.4"
+          ],
+          "enumDescriptions": [
+            "Follow the connected control plane's version; OpenChoreo 1.3 when not connected.",
+            "OpenChoreo 1.3 schemas and CEL.",
+            "OpenChoreo 1.4 schemas and CEL: release lines, endpoints and the new fields."
+          ],
+          "default": "auto",
+          "markdownDescription": "Which OpenChoreo version the bundled language server checks and completes YAML against. Set it when you edit files for a version you are not connected to, such as a GitOps repository."
+        },
         "openchoreo.definitionDebug": {
           "type": "boolean",
           "default": false,

@@ -22,18 +22,34 @@ import { loadSchemas, CrdSchemaMap } from './schemas/schemaLoader';
 import { documentAt, isolatedDocuments } from './documents';
 import { getCodeActions } from './codeActions';
 import { getDefinition } from './definitions';
+import { schemaVersionOf, type SchemaVersion } from './openchoreoVersion';
+import { useCelModel } from './completion/cel/types';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 
 let schemas: CrdSchemaMap;
+let schemasPath: string | undefined;
+let schemaVersion: SchemaVersion;
+
+/** Follow an OpenChoreo version: its CRD schemas and CEL model. */
+function useVersion(version: string | undefined): boolean {
+  const next = schemaVersionOf(version);
+  if (next === schemaVersion) return false;
+  schemaVersion = next;
+  schemas = loadSchemas(schemasPath, next);
+  useCelModel(next);
+  connection.console.log(`[OpenChoreo] Using OpenChoreo ${next} schemas (${version ?? 'no version given'})`);
+  return true;
+}
 
 /** Cache of resource names by kind, pushed from the extension via notification. */
 let resourceNames: Record<string, string[]> = {};
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
-  const schemasPath = (params.initializationOptions as { schemasPath?: string } | undefined)?.schemasPath;
-  schemas = loadSchemas(schemasPath);
+  const options = params.initializationOptions as { schemasPath?: string; openchoreoVersion?: string } | undefined;
+  schemasPath = options?.schemasPath;
+  useVersion(options?.openchoreoVersion);
 
   return {
     capabilities: {
@@ -48,6 +64,11 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       documentSymbolProvider: true,
     },
   };
+});
+
+// The OpenChoreo version to follow changed (connected to another server, or the setting changed).
+connection.onNotification('openchoreo/setVersion', (params: { version?: string }) => {
+  if (useVersion(params?.version)) documents.all().forEach((d) => void validateTextDocument(d));
 });
 
 // Handle resource name updates from the extension

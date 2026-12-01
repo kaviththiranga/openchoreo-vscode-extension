@@ -8,6 +8,8 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { detectCrdKind, OPENCHOREO_CRD_KINDS } from '../validation/crdDetector';
 import { loadSchemas } from '../schemas/schemaLoader';
 import { validateDocument } from '../validation/validator';
+import { checkCelExpressions } from '../validation/celChecker';
+import { useCelModel } from '../completion/cel/types';
 
 const schemas = loadSchemas(path.resolve(__dirname, '../../../../schemas'));
 const fixturesDir = path.join(__dirname, 'fixtures');
@@ -66,5 +68,31 @@ describe('generated CRD schemas', () => {
     expect(Object.keys(project.properties.spec.properties)).toEqual(
       expect.arrayContaining(['type', 'parameters', 'deploymentPipelineRef']),
     );
+  });
+});
+
+describe('generated OpenChoreo 1.4 schemas', () => {
+  const schemas14 = loadSchemas(path.resolve(__dirname, '../../../../schemas'), '1.4');
+  const dir = path.join(__dirname, 'fixtures-1.4');
+
+  it('cover every kind the language server detects', () => {
+    expect(OPENCHOREO_CRD_KINDS.filter((k) => !schemas14[k])).toEqual([]);
+  });
+
+  const docs = fs.readdirSync(dir).flatMap((file) =>
+    fs.readFileSync(path.join(dir, file), 'utf-8').split(/^---\s*$/m).filter((doc) => detectCrdKind(doc))
+      .map((doc) => [`${file} ${detectCrdKind(doc)}`, doc] as const),
+  );
+
+  it.each(docs)('accept the official sample %s, CEL included', (_label, doc) => {
+    useCelModel('1.4');
+    try {
+      const kind = detectCrdKind(doc)!;
+      const file = TextDocument.create('file:///x.yaml', 'yaml', 1, doc);
+      expect(validateDocument(doc, schemas14[kind]!, file)).toEqual([]);
+      expect(checkCelExpressions(file, kind)).toEqual([]);
+    } finally {
+      useCelModel('1.3');
+    }
   });
 });

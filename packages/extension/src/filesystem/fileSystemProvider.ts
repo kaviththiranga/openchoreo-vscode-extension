@@ -7,7 +7,7 @@ import type { ApiClientManager } from '../api/apiClient';
 import type { ResourceNodeData, ResourceNodeType } from '../treeView/types';
 import { ResourceService } from '../services/resourceService';
 import { crdToYaml } from '../services/yamlService';
-import { kindSpecForNode } from '../kinds/registry';
+import { kindSpec, kindSpecForNode, resourceKey } from '../kinds/registry';
 import { buildPutRequest, buildPostRequest, fetchResource } from '../services/apiRoutes';
 import { log } from '../logging/logger';
 import { getResourceContextId } from '../services/resourceContext';
@@ -349,9 +349,10 @@ export class OpenChoreoFileSystemProvider implements vscode.FileSystemProvider {
 
       // Reopen with the correct URI based on the actual resource name
       const parsedUri = parseResourceUri(uri);
+      const key = resourceKey(kindSpec(kind), name, resource);
       const correctPath = parsedUri.namespace
-        ? `/namespaces/${parsedUri.namespace}/${parsedUri.type}/${name}.yaml`
-        : `/${parsedUri.type}/${name}.yaml`;
+        ? `/namespaces/${parsedUri.namespace}/${parsedUri.type}/${key}.yaml`
+        : `/${parsedUri.type}/${key}.yaml`;
       const correctUri = vscode.Uri.from({
         scheme: FS_SCHEME,
         authority: uri.authority,

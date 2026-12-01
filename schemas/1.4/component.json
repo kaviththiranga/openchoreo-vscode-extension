@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "Component",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_components.yaml",
+  "title": "OpenChoreo Component",
+  "description": "Component is the Schema for the components API.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Component"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the Component"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "ComponentSpec defines the desired state of Component.",
+      "properties": {
+        "autoBuild": {
+          "description": "AutoBuild enables automatic builds when code is pushed to the repository\nWhen enabled, webhook events will trigger builds automatically\nUsers must manually configure webhooks in their Git provider",
+          "type": "boolean"
+        },
+        "autoDeploy": {
+          "description": "AutoDeploy indicates whether the component should be deployed automatically when created\nWhen not specified, defaults to false (zero value)",
+          "type": "boolean"
+        },
+        "componentType": {
+          "description": "ComponentType specifies the component type reference with kind and name.\nName is in the format: {workloadType}/{componentTypeName}\nExample: kind=ComponentType, name=\"deployment/web-app\"",
+          "properties": {
+            "kind": {
+              "default": "ComponentType",
+              "description": "Kind is the kind of component type (ComponentType or ClusterComponentType)",
+              "enum": [
+                "ComponentType",
+                "ClusterComponentType"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "description": "Name is the component type reference in format: {workloadType}/{componentTypeName}",
+              "pattern": "^(deployment|statefulset|cronjob|job|proxy)/[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "type": "string",
+              "x-openchoreo-ref": "ComponentType+ClusterComponentType"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "owner": {
+          "description": "Owner defines the ownership information for the component",
+          "properties": {
+            "projectName": {
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Project"
+            }
+          },
+          "required": [
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "parameters": {
+          "description": "Parameters from ComponentType (oneOf schema based on componentType)\nThis is the merged schema of parameters + environmentConfigs from the ComponentType"
+        },
+        "traits": {
+          "description": "Traits to compose into this component\nEach trait can be instantiated multiple times with different instanceNames",
+          "items": {
+            "description": "ComponentTrait represents an trait instance attached to a component",
+            "properties": {
+              "instanceName": {
+                "description": "InstanceName uniquely identifies this trait instance within the component\nAllows the same trait to be used multiple times with different configurations\nMust be unique across all traits in the component",
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "default": "Trait",
+                "description": "Kind is the kind of trait (Trait or ClusterTrait)",
+                "enum": [
+                  "Trait",
+                  "ClusterTrait"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "Name is the name of the Trait resource to use",
+                "minLength": 1,
+                "type": "string",
+                "x-openchoreo-ref": "Trait+ClusterTrait"
+              },
+              "parameters": {
+                "description": "Parameters contains the trait parameter values\nThe schema for these values is defined in the Trait's parameters schema"
+              }
+            },
+            "required": [
+              "instanceName",
+              "name"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "type": "array"
+        },
+        "workflow": {
+          "description": "Workflow defines the workflow configuration for building the component.\nThis references a Workflow CR and provides parameter values.\nThe Workflow must be in the allowedWorkflows list of the ComponentType.",
+          "properties": {
+            "kind": {
+              "default": "ClusterWorkflow",
+              "description": "Kind is the kind of workflow (Workflow or ClusterWorkflow).",
+              "enum": [
+                "Workflow",
+                "ClusterWorkflow"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "description": "Name references the Workflow or ClusterWorkflow CR to use for building the component.\nThe Workflow must be in the allowedWorkflows list of the ComponentType.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Workflow+ClusterWorkflow"
+            },
+            "parameters": {
+              "description": "Parameters contains the developer-provided values for the flexible parameter schema\ndefined in the referenced Workflow CR.\n\nThese values are validated against the Workflow's parameter schema.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "componentType",
+        "owner"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

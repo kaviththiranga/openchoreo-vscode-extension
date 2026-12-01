@@ -244,12 +244,17 @@ export async function activate(
     shownBackend = backend;
     void vscode.commands.executeCommand('setContext', 'openchoreo.languageServer', backend);
   };
+  /** The OpenChoreo version the bundled server's schemas follow: the setting, else the connected server's. */
+  const openchoreoVersion = () => {
+    const setting = vscode.workspace.getConfiguration('openchoreo').get<string>('schemaVersion', 'auto');
+    return setting === 'auto' ? serverInfo.getVersion()?.raw : setting;
+  };
   languageServer = new OccLanguageServer({
     changed: () => { definitionUnderlines.refresh(); automaticSuggestions.invalidate(); showBackend(); },
     resolveBinary: resolveOccBinary,
     checkBinary: checkOccLsp,
     createClient: (binary, closed) => createLanguageClient(binary, closed, () => definitionUnderlines.refresh()),
-    createBundledClient: (closed) => createBundledLanguageClient(context.extensionPath, closed),
+    createBundledClient: (closed) => createBundledLanguageClient(context.extensionPath, closed, openchoreoVersion()),
     preference: () => vscode.workspace.getConfiguration('openchoreo').get<BackendPreference>('languageServer', 'auto'),
     log: (message) => log.info(message),
     navigationContext: () => ({contextId: getResourceContextId() || null, namespace: authProvider.getContextInfo()?.namespace ?? null}),
@@ -258,6 +263,9 @@ export async function activate(
       const navigation = languageServer?.backend() === 'occ'
         ? {contextId: getResourceContextId() || null, namespace: authProvider.getContextInfo()?.namespace ?? null, generation}
         : undefined;
+      if (languageServer?.backend() === 'bundled' && current() && client.isRunning()) {
+        await client.sendNotification('openchoreo/setVersion', { version: openchoreoVersion() });
+      }
       await Promise.all([
         pushResourceNames(client, apiClientManager, authProvider, current, navigation, (ns) => repoIndex.namesByKind(ns), {
           // Only the bundled server reads component, project and resource details.
@@ -278,7 +286,9 @@ export async function activate(
     vscode.commands.registerCommand('openchoreo.restartLanguageServer', () => languageServer?.restart()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('openchoreo.languageServer')) void languageServer?.restart();
+      else if (e.affectsConfiguration('openchoreo.schemaVersion')) void languageServer?.refresh();
     }),
+    serverInfo.onDidChange(() => void languageServer?.refresh()),
     authProvider.onDidChangeSession(() => {
       setResourceContextId(resourceContextId(authProvider.getContextInfo()));
       if (authProvider.getSession()) {

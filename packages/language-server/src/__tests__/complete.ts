@@ -7,9 +7,18 @@ import type { CompletionItem, TextEdit } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { getCompletionItems, type CompletionData } from '../completion/completionProvider';
 import { documentAt } from '../documents';
-import { loadSchemas } from '../schemas/schemaLoader';
+import { loadSchemas, type CrdSchemaMap } from '../schemas/schemaLoader';
+import { useCelModel } from '../completion/cel/types';
+import { BASE_VERSION, type SchemaVersion } from '../openchoreoVersion';
 
-export const schemas = loadSchemas(path.resolve(__dirname, '../../../../schemas'));
+const SCHEMAS_DIR = path.resolve(__dirname, '../../../../schemas');
+export let schemas: CrdSchemaMap = loadSchemas(SCHEMAS_DIR);
+
+/** Follow an OpenChoreo version's schemas and CEL model (reset with `useVersion()` after the test). */
+export function useVersion(version: SchemaVersion = BASE_VERSION): void {
+  schemas = loadSchemas(SCHEMAS_DIR, version);
+  useCelModel(version);
+}
 
 export function complete(textWithCursor: string, data: CompletionData = {}): CompletionItem[] {
   const offset = textWithCursor.indexOf('|');

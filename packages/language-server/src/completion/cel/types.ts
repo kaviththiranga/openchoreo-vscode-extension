@@ -6,7 +6,9 @@
  * contexts and from openAPIV3 schemas (parameters, environmentConfigs), and
  * the type a member chain such as `configurations.toConfigFileList()[0]` has.
  */
-import model from '../celModel.generated.json';
+import base from '../celModel.generated.json';
+import v14 from '../celModel.1.4.generated.json';
+import { BASE_VERSION, type SchemaVersion } from '../../openchoreoVersion';
 import { METHODS, NAMESPACES, GLOBALS } from './catalog';
 import type { Segment } from './scan';
 
@@ -32,11 +34,32 @@ export interface Variable { type: CelType; doc?: string }
 /** Schemas the in-document `parameters` / `environmentConfigs` variables follow. */
 export interface SchemaSources { parameters?: Schema; environmentConfigs?: Schema }
 
-const TYPES = model.types as unknown as Record<string, { doc?: string; fields: Record<string, ModelField> }>;
-const CONTEXTS = model.contexts as unknown as Record<string, Record<string, ModelField>>;
-const MACROS = model.macros as unknown as Record<string, Record<string, { args: number; returns: ModelType; doc?: string }>>;
-export const OC_FUNCTIONS = model.functions as Array<{ name: string; args: string; doc: string }>;
-export const MODEL_SOURCE = model.source;
+interface Model {
+  source: string;
+  types: Record<string, { doc?: string; fields: Record<string, ModelField> }>;
+  contexts: Record<string, Record<string, ModelField>>;
+  macros: Record<string, Record<string, { args: number; returns: ModelType; doc?: string }>>;
+  functions: Array<{ name: string; args: string; doc: string }>;
+}
+const MODELS: Record<SchemaVersion, Model> = { '1.3': base as unknown as Model, '1.4': v14 as unknown as Model };
+
+let TYPES: Model['types'];
+let CONTEXTS: Model['contexts'];
+let MACROS: Model['macros'];
+export let OC_FUNCTIONS: Model['functions'];
+export let MODEL_SOURCE: string;
+
+/** Switch to the CEL model of an OpenChoreo version. */
+export function useCelModel(version: SchemaVersion): void {
+  const model = MODELS[version] ?? MODELS[BASE_VERSION];
+  ({ types: TYPES, contexts: CONTEXTS, macros: MACROS, functions: OC_FUNCTIONS, source: MODEL_SOURCE } = model);
+}
+useCelModel(BASE_VERSION);
+
+/** True when the current model has the context (1.4 adds `endpoint`). */
+export function hasContext(context: string): boolean {
+  return context in CONTEXTS;
+}
 
 export function fromModel(t: ModelType, schemas: SchemaSources = {}): CelType {
   if (typeof t === 'string') {

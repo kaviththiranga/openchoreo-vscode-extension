@@ -4,6 +4,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { CrdKind } from '../validation/crdDetector';
+import { BASE_VERSION, type SchemaVersion } from '../openchoreoVersion';
 
 /**
  * Simplified JSON Schema type for CRD validation.
@@ -37,11 +38,14 @@ export interface JsonSchema {
 export type CrdSchemaMap = Partial<Record<CrdKind, JsonSchema>>;
 
 /**
- * Load all CRD JSON Schemas from the schemas/ directory.
+ * Load all CRD JSON Schemas from the schemas/ directory, or from its
+ * `<version>/` subfolder for an OpenChoreo version after the base one.
  * Schemas are named by CRD kind in lowercase: component.json, componenttype.json, etc.
  */
-export function loadSchemas(explicitSchemasDir?: string): CrdSchemaMap {
-  const schemasDir = explicitSchemasDir ?? path.resolve(__dirname, '..', '..', '..', 'schemas');
+export function loadSchemas(explicitSchemasDir?: string, version: SchemaVersion = BASE_VERSION): CrdSchemaMap {
+  const root = explicitSchemasDir ?? path.resolve(__dirname, '..', '..', '..', 'schemas');
+  const versioned = path.join(root, version);
+  const schemasDir = version !== BASE_VERSION && fs.existsSync(versioned) ? versioned : root;
   const schemas: CrdSchemaMap = {};
 
   if (!fs.existsSync(schemasDir)) {

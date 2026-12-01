@@ -35,7 +35,7 @@ const resourceNames: Record<string, string[]> = {
   ClusterAuthzRole: ['admin'],
   SecretReference: ['git-token', 'db-creds'],
   'SecretReferenceKey:db-creds': ['username', 'password'],
-  'Endpoint:api': ['http', 'grpc'],
+  'WorkloadEndpoint:api': ['http', 'grpc'],
   AuthzAction: ['component:view', 'component:create', 'project:view'],
 };
 

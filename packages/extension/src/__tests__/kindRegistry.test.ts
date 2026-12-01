@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { KIND_REGISTRY, kindSpec, kindSpecForNode, REFERENCE_TARGET_KINDS } from '../kinds/registry';
+import { collectionPathParams, itemPathParams, KIND_REGISTRY, kindSpec, kindSpecForNode, REFERENCE_TARGET_KINDS, resourceKey } from '../kinds/registry';
 import { buildPostRequest, buildPutRequest } from '../services/apiRoutes';
 import { ResourceService } from '../services/resourceService';
 
@@ -77,6 +77,16 @@ describe('ResourceService', () => {
     expect(svc.isClusterScoped('namespace-role')).toBe(false);
   });
 
+  it('addresses a release line under its component', () => {
+    const spec = kindSpec('ReleaseLine')!;
+    const body = { metadata: { name: 'next' }, spec: { owner: { projectName: 'p', componentName: 'hello' } } };
+    expect(itemPathParams(spec, 'default', 'hello~next')).toEqual({ namespaceName: 'default', componentName: 'hello', releaseLineName: 'next' });
+    expect(itemPathParams(spec, 'default', 'next', body)).toEqual({ namespaceName: 'default', componentName: 'hello', releaseLineName: 'next' });
+    expect(collectionPathParams(spec, 'default', body)).toEqual({ namespaceName: 'default', componentName: 'hello' });
+    expect(resourceKey(spec, 'next', body)).toBe('hello~next');
+    expect(resourceKey(kindSpec('Component'), 'hello', body)).toBe('hello');
+  });
+
   it('knows tree node types from the explorers', () => {
     expect(kindSpecForNode('cluster-workflow-plane')?.kind).toBe('ClusterWorkflowPlane');
     expect(kindSpecForNode('k8s-pod')).toBeUndefined();
@@ -93,6 +103,7 @@ describe('language server feed', () => {
         .filter((v): v is Record<string, string> => typeof v === 'object')
         .flatMap((fields) => Object.values(fields).flatMap((r) => r.split('+'))),
     );
+    targets.delete('Namespace'); // pushed from GET /api/v1/namespaces
     for (const kind of targets) {
       expect(REFERENCE_TARGET_KINDS).toContain(kind);
       expect(kindSpec(kind)).toBeDefined();

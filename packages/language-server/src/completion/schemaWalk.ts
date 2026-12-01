@@ -95,6 +95,8 @@ export interface ResourceDetails {
   }>;
   projects?: Record<string, { type?: { kind?: string; name: string } }>;
   resources?: Record<string, { project?: string; type?: { kind?: string; name: string } }>;
+  /** OpenChoreo 1.4+. */
+  endpoints?: Record<string, { project?: string; type?: { kind?: string; name: string } }>;
 }
 
 const get = (obj: unknown, ...path: string[]): unknown =>
@@ -107,6 +109,7 @@ const TYPE_KINDS = {
   resource: ['ResourceType', 'ClusterResourceType'],
   trait: ['Trait', 'ClusterTrait'],
   workflow: ['Workflow', 'ClusterWorkflow'],
+  endpoint: ['EndpointType', 'ClusterEndpointType'],
 };
 
 /** A Component names its type as `<workloadType>/<name>`. */
@@ -180,8 +183,20 @@ const ATTACHMENTS: Attachment[] = [
       return fromRef(ctx, resource ? ctx.details.resources?.[resource]?.type : undefined, TYPE_KINDS.resource, 'environmentConfigs') ?? ctx.mergedSchemas(TYPE_KINDS.resource, 'environmentConfigs');
     },
   },
+  // OpenChoreo 1.4: a release line overrides its component's parameters, traits and build.
+  { kinds: ['ReleaseLine'], path: ['spec', 'parameters'], schema: (ctx) => fromRef(ctx, component(ctx)?.componentType, TYPE_KINDS.component, 'parameters') ?? ctx.mergedSchemas(TYPE_KINDS.component, 'parameters') },
+  { kinds: ['ReleaseLine'], path: ['spec', 'workflow', 'parameters'], schema: (ctx) => fromRef(ctx, component(ctx)?.workflow, TYPE_KINDS.workflow, 'parameters') ?? ctx.mergedSchemas(TYPE_KINDS.workflow, 'parameters') },
+  { kinds: ['ReleaseLine'], path: ['spec', 'traits', ITEM, 'parameters'], schema: (ctx, path) => fromRef(ctx, ctx.itemAt(path), TYPE_KINDS.trait, 'parameters') ?? ctx.mergedSchemas(TYPE_KINDS.trait, 'parameters') },
+  { kinds: ['Endpoint'], path: ['spec', 'parameters'], schema: (ctx) => fromRef(ctx, get(ctx.doc, 'spec', 'type'), TYPE_KINDS.endpoint, 'parameters') ?? ctx.mergedSchemas(TYPE_KINDS.endpoint, 'parameters') },
+  {
+    kinds: ['EndpointReleaseBinding'], path: ['spec', 'endpointTypeEnvironmentConfigs'],
+    schema: (ctx) => {
+      const endpoint = str(get(ctx.doc, 'spec', 'owner', 'endpointName'));
+      return fromRef(ctx, endpoint ? ctx.details.endpoints?.[endpoint]?.type : undefined, TYPE_KINDS.endpoint, 'environmentConfigs') ?? ctx.mergedSchemas(TYPE_KINDS.endpoint, 'environmentConfigs');
+    },
+  },
   // Schemas that types declare for their users: JSON Schema keywords.
-  ...['ComponentType', 'ClusterComponentType', 'Trait', 'ClusterTrait', 'ResourceType', 'ClusterResourceType', 'ProjectType', 'ClusterProjectType', 'Workflow', 'ClusterWorkflow']
+  ...['ComponentType', 'ClusterComponentType', 'Trait', 'ClusterTrait', 'ResourceType', 'ClusterResourceType', 'ProjectType', 'ClusterProjectType', 'Workflow', 'ClusterWorkflow', 'EndpointType', 'ClusterEndpointType']
     .flatMap((k) => ['parameters', 'environmentConfigs'].map((section): Attachment => ({
       kinds: [k], path: ['spec', section, 'openAPIV3Schema'], schema: () => ({ schema: JSON_SCHEMA_META, root: JSON_SCHEMA_META, source: 'JSON Schema' }),
     }))),
@@ -220,7 +235,7 @@ export function templateSchema(template: unknown): Node {
 
 /** Templates of Kubernetes resources, by the kinds that hold them. */
 const TEMPLATES: Attachment[] = [
-  { kinds: ['ComponentType', 'ClusterComponentType', 'ResourceType', 'ClusterResourceType', 'ProjectType', 'ClusterProjectType', 'Workflow', 'ClusterWorkflow'], path: ['spec', 'resources', ITEM, 'template'] },
+  { kinds: ['ComponentType', 'ClusterComponentType', 'ResourceType', 'ClusterResourceType', 'ProjectType', 'ClusterProjectType', 'Workflow', 'ClusterWorkflow', 'EndpointType', 'ClusterEndpointType'], path: ['spec', 'resources', ITEM, 'template'] },
   { kinds: ['Trait', 'ClusterTrait'], path: ['spec', 'creates', ITEM, 'template'] },
 ].map((a) => ({ ...a, schema: (ctx: DynamicContext, path: PathSegment[]) => templateSchema(get(ctx.itemAt(path), 'template')) }));
 ATTACHMENTS.push(

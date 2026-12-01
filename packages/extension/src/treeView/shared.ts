@@ -67,6 +67,9 @@ const THEME_ICON_MAP: Record<ResourceNodeType, string> = {
   'resource-release': 'tag',
   'resource-release-binding': 'link',
   'project-release-binding': 'link',
+  'release-line': 'git-branch',
+  endpoint: 'globe',
+  'endpoint-release-binding': 'link',
   // Infrastructure view (namespace-scoped)
   'infra-category': 'symbol-folder',
   environment: 'openchoreo-cloud',
@@ -76,6 +79,7 @@ const THEME_ICON_MAP: Record<ResourceNodeType, string> = {
   'component-type': 'openchoreo-category',
   'resource-type': 'openchoreo-category',
   'project-type': 'openchoreo-category',
+  'endpoint-type': 'openchoreo-category',
   workflow: 'openchoreo-play-circle-outline',
   trait: 'openchoreo-extension',
   'secret-reference': 'key',
@@ -92,6 +96,7 @@ const THEME_ICON_MAP: Record<ResourceNodeType, string> = {
   'cluster-data-plane': 'openchoreo-dns',
   'cluster-workflow-plane': 'openchoreo-build',
   'cluster-observability-plane': 'openchoreo-visibility',
+  'cluster-endpoint-type': 'openchoreo-category',
   // Workflow run steps & K8s resource tree
   'workflow-run-step': 'circle-outline',
   'k8s-resource': 'symbol-object',

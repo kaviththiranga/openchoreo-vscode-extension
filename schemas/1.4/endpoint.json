@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "Endpoint",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_endpoints.yaml",
+  "title": "OpenChoreo Endpoint",
+  "description": "Endpoint is the Schema for the endpoints API.\nAn Endpoint routes traffic across one or more backends using weights,\nrendered through an EndpointType or ClusterEndpointType. The compute side\n(ports, protocols) stays on Workload.spec.endpoints; the network policy that\nadmits the Endpoint's visibility to each backend ships with its routes.\nThe plural \"endpoints\" and the short name \"ep\" are taken by core v1 Endpoints\nin kubectl, so this kind has no short name; use \"endpoints.openchoreo.dev\".\nThe name is at most 63 characters because it is carried as a label value on\nwhat the Endpoint renders.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "Endpoint"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the Endpoint"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "EndpointSpec defines the desired state of Endpoint.",
+      "properties": {
+        "autoDeploy": {
+          "description": "AutoDeploy deploys the Endpoint to the first environment of its project's\ndeployment pipeline: the Endpoint controller creates the EndpointReleaseBinding\nfor that environment and advances it to each new EndpointRelease. Later\nenvironments are promoted explicitly, as with Component.spec.autoDeploy.\nWhen not specified, defaults to false (zero value).",
+          "type": "boolean"
+        },
+        "backendRefs": {
+          "description": "BackendRefs lists the backends this Endpoint routes traffic to, with\nrelative weights. Like a Service selecting Pods, the Endpoint does not own\nthe referenced components.",
+          "items": {
+            "description": "EndpointBackendRef is one traffic backend of an Endpoint. It is a\ndiscriminated union on kind; exactly the payload matching kind must be set.",
+            "properties": {
+              "component": {
+                "description": "Component references a workload endpoint of a Component in the Endpoint's\nproject. Required when kind is Component.",
+                "properties": {
+                  "endpoint": {
+                    "description": "Endpoint is the name of the endpoint in the component's\nWorkload.spec.endpoints to route to. Determines the backend port and protocol.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Name is the name of the Component that serves this backend, in the\nEndpoint's project.",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string",
+                    "x-openchoreo-ref": "Component"
+                  },
+                  "releaseLine": {
+                    "description": "ReleaseLine is the component's release line to route to. Empty routes to\nits main line. Backends of one Endpoint may name different lines of the\nsame component, to split traffic between them.",
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string",
+                    "x-openchoreo-ref": "ReleaseLine"
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "name"
+                ],
+                "type": "object",
+                "additionalProperties": false
+              },
+              "kind": {
+                "default": "Component",
+                "description": "Kind is the kind of backend this entry references.",
+                "enum": [
+                  "Component"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "Name identifies this backend within the Endpoint. It is the list's map key,\nthe handle status reports resolution against, and what a template uses to\nsingle out one backend.",
+                "maxLength": 63,
+                "minLength": 1,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "weight": {
+                "default": 1,
+                "description": "Weight is the proportion of traffic sent to this backend relative to the\nsum of all backend weights. Follows Gateway API backendRef weight semantics:\n0 sends no traffic to this backend.",
+                "format": "int32",
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
+        "owner": {
+          "description": "Owner identifies what this Endpoint belongs to, and so what deleting\nremoves it. Its project is fixed; its component and release line are set\nonly while every backend routes to them, so deleting one component or line\nnever deletes a route that still serves another.",
+          "properties": {
+            "componentName": {
+              "description": "ComponentName is the Component in the project that owns this Endpoint,\nfor an Endpoint that exposes one component's workload endpoint. Every\nbackend must route to it. Unlike the project it can change: an Endpoint\nthat starts routing to another component moves to its project by\ndropping this field in the same update.",
+              "maxLength": 63,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "type": "string",
+              "x-openchoreo-ref": "Component"
+            },
+            "projectName": {
+              "description": "ProjectName is the name of the Project this Endpoint belongs to.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Project"
+            },
+            "releaseLineName": {
+              "description": "ReleaseLineName is the release line of the owning component that owns\nthis Endpoint, for an Endpoint created for one line. Every backend must\nroute to that line. Like componentName it can change: an Endpoint that\nstarts routing to another line, or to the main line, moves to its\ncomponent by dropping this field in the same update.",
+              "maxLength": 63,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "type": "string",
+              "x-openchoreo-ref": "ReleaseLine"
+            }
+          },
+          "required": [
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "parameters": {
+          "description": "Parameters contains values for the parameter schema declared on the referenced\nEndpointType (or ClusterEndpointType). Validated against the schema by the\nEndpoint controller; failures surface via status.conditions."
+        },
+        "schema": {
+          "description": "Schema is the API definition this Endpoint exposes. When unset it resolves\nfrom the backend's Workload endpoint schema at render time rather than\nbeing copied here, so a new build cannot leave the Endpoint holding a stale\ncontract. Set it explicitly when backends disagree or the exposed surface\ndiffers from the backend's.",
+          "properties": {
+            "content": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "additionalProperties": false
+        },
+        "type": {
+          "description": "Type references the EndpointType or ClusterEndpointType template for this Endpoint.\nKind defaults to EndpointType (namespaced); ClusterEndpointType is also allowed.",
+          "properties": {
+            "kind": {
+              "default": "EndpointType",
+              "description": "Kind is the kind of endpoint type (EndpointType or ClusterEndpointType).",
+              "enum": [
+                "EndpointType",
+                "ClusterEndpointType"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "description": "Name is the name of the EndpointType or ClusterEndpointType to reference.\nMust be a valid DNS-1123 label since it identifies a Kubernetes object.",
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "type": "string",
+              "x-openchoreo-ref": "EndpointType+ClusterEndpointType"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "visibility": {
+          "description": "Visibility lists the scopes this Endpoint exposes its backends to. It is\ndeclared rather than inferred from rendered routes, so an EndpointType can\nrender one route per requested visibility and the set of route slots this\nEndpoint occupies is known before anything is rendered.\n\nProject visibility asks the EndpointType to serve callers in the\nEndpoint's project, typically with a Kubernetes Service in front of the\nbackends. What makes a scope reachable is what the types render: a\nnetwork policy only admits traffic. Without project listed, callers in the\nproject reach a backend only through the Service its ComponentType\nrenders, when it renders one. The type's urls.project is evaluated\nwhether or not project is listed, so a type that does not gate it on\nproject can report a URL for a Service only the ComponentType provides.",
+          "items": {
+            "description": "EndpointVisibility defines the visibility scope for an endpoint.\nIt determines which components can access the endpoint and how that access is enforced at runtime.",
+            "enum": [
+              "project",
+              "namespace",
+              "internal",
+              "external"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "backendRefs",
+        "owner",
+        "type",
+        "visibility"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

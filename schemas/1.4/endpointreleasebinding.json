@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "EndpointReleaseBinding",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_endpointreleasebindings.yaml",
+  "title": "OpenChoreo EndpointReleaseBinding",
+  "description": "EndpointReleaseBinding is the Schema for the endpointreleasebindings API.\nPins an EndpointRelease to an Environment, resolves its backends to the\nenvironment's component services, and renders the EndpointType's routing\nresources. Authored externally (kubectl, GitOps, API server), except the\nfirst-environment binding of an Endpoint with spec.autoDeploy, which the\nEndpoint controller creates and advances to each new EndpointRelease.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "EndpointReleaseBinding"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the EndpointReleaseBinding"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "EndpointReleaseBindingSpec defines the desired state of EndpointReleaseBinding.\nPins an EndpointRelease to an Environment and carries per-env overrides.\nBindings are authored externally (kubectl, GitOps, API server), except the\nfirst-environment binding of an Endpoint with spec.autoDeploy, which the\nEndpoint controller creates and advances to each new EndpointRelease.",
+      "properties": {
+        "endpointRelease": {
+          "description": "EndpointRelease is the name of the EndpointRelease pinned by this binding.\nUnset before the first EndpointRelease is cut; the controller leaves the\nbinding pending until set.",
+          "type": "string",
+          "x-openchoreo-ref": "EndpointRelease"
+        },
+        "endpointTypeEnvironmentConfigs": {
+          "description": "EndpointTypeEnvironmentConfigs provides per-environment values for the schema\ndeclared on the referenced EndpointType (or ClusterEndpointType). Validated\nagainst EndpointType.spec.environmentConfigs by the binding controller;\nfailures surface via status.conditions."
+        },
+        "environment": {
+          "description": "Environment is the name of the Environment this binding targets.",
+          "minLength": 1,
+          "type": "string",
+          "x-openchoreo-ref": "Environment"
+        },
+        "owner": {
+          "description": "Owner identifies the endpoint and project this EndpointReleaseBinding belongs to.",
+          "properties": {
+            "endpointName": {
+              "description": "EndpointName is the name of the Endpoint.",
+              "maxLength": 63,
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Endpoint"
+            },
+            "projectName": {
+              "description": "ProjectName is the name of the project that owns this endpoint.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Project"
+            }
+          },
+          "required": [
+            "endpointName",
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "environment",
+        "owner"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

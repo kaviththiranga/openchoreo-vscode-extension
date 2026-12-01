@@ -17,6 +17,9 @@ export type ResourceNodeType =
   | 'resource-release'
   | 'resource-release-binding'
   | 'project-release-binding'
+  | 'release-line'
+  | 'endpoint'
+  | 'endpoint-release-binding'
   // Infrastructure view nodes (namespace-scoped)
   | 'infra-category'
   | 'environment'
@@ -26,6 +29,7 @@ export type ResourceNodeType =
   | 'component-type'
   | 'resource-type'
   | 'project-type'
+  | 'endpoint-type'
   | 'workflow'
   | 'trait'
   | 'secret-reference'
@@ -42,6 +46,7 @@ export type ResourceNodeType =
   | 'cluster-data-plane'
   | 'cluster-workflow-plane'
   | 'cluster-observability-plane'
+  | 'cluster-endpoint-type'
   // Workflow run step nodes
   | 'workflow-run-step'
   // K8s resource tree nodes (from ReleaseBinding expansion)

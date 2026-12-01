@@ -24,7 +24,8 @@ type Item = { metadata?: { name?: string; namespace?: string }; spec?: Record<st
  * (e.g. 403), so callers can tell "none exist" from "unknown".
  */
 async function listItems(client: Client, spec: KindSpec, ns: string | undefined): Promise<Item[] | undefined> {
-  if (spec.scope === 'namespace' && !ns) return undefined;
+  // Kinds served under a parent (release lines) have no namespace-wide list.
+  if ((spec.scope === 'namespace' && !ns) || spec.parent) return undefined;
   try {
     const { data, error } = await client.GET(spec.collectionPath as never, {
       params: { path: collectionPathParams(spec, ns) },
@@ -91,10 +92,11 @@ export async function pushResourceNames(
         }
       })(),
       // Names scoped by the field that selects them: components of a project, releases of a
-      // project or resource, endpoints of a component, keys of a SecretReference.
+      // project or resource, endpoints of a component, keys of a SecretReference, and on 1.4
+      // the release lines of a component and the releases of an endpoint.
       (async () => {
-        const [components, projectReleases, resourceReleases, resourceItems, workloads, secretRefs] = await Promise.all(
-          ['Component', 'ProjectRelease', 'ResourceRelease', 'Resource', 'Workload', 'SecretReference'].map(itemsFor),
+        const [components, projectReleases, resourceReleases, resourceItems, workloads, secretRefs, endpointReleases] = await Promise.all(
+          ['Component', 'ProjectRelease', 'ResourceRelease', 'Resource', 'Workload', 'SecretReference', 'EndpointRelease'].map(itemsFor),
         );
         const group = (key: string, ...names: string[]) => { (resources[key] ??= []).push(...names); };
         const owner = (i: Item, field: string) => {
@@ -108,8 +110,12 @@ export async function pushResourceNames(
         for (const i of workloads ?? []) {
           const c = owner(i, 'componentName');
           const endpoints = i.spec?.endpoints;
-          if (c && endpoints && typeof endpoints === 'object') group(`Endpoint:${c}`, ...Object.keys(endpoints));
+          if (c && endpoints && typeof endpoints === 'object') group(`WorkloadEndpoint:${c}`, ...Object.keys(endpoints));
+          // Each release line has its own Workload, so they also tell a component's lines.
+          const line = owner(i, 'releaseLine');
+          if (c && line && !resources[`ReleaseLine:${c}`]?.includes(line)) group(`ReleaseLine:${c}`, line);
         }
+        for (const i of endpointReleases ?? []) { const e = owner(i, 'endpointName'); const n = itemName(i); if (e && n) group(`EndpointRelease:${e}`, n); }
         for (const i of secretRefs ?? []) {
           const n = itemName(i);
           const data = i.spec?.data;
@@ -177,11 +183,11 @@ const reference = (v: unknown): Reference | undefined =>
 
 /**
  * What completions need beyond names: each component's type, workflow and
- * traits (for a ReleaseBinding's environment configs), each project's and
- * resource's type (for their bindings' environment configs).
+ * traits (for a ReleaseBinding's environment configs), each project's,
+ * resource's and endpoint's type (for their bindings' environment configs).
  */
 async function resourceDetails(itemsFor: (kind: string) => Promise<Item[] | undefined>) {
-  const [components, projects, resourceItems] = await Promise.all(['Component', 'Project', 'Resource'].map(itemsFor));
+  const [components, projects, resourceItems, endpoints] = await Promise.all(['Component', 'Project', 'Resource', 'Endpoint'].map(itemsFor));
   const owner = (i: Item, field: string) => {
     const v = (i.spec?.owner as Record<string, unknown> | undefined)?.[field];
     return typeof v === 'string' ? v : undefined;
@@ -203,6 +209,7 @@ async function resourceDetails(itemsFor: (kind: string) => Promise<Item[] | unde
     })),
     projects: byName(projects, (i) => ({ type: reference(i.spec?.type) })),
     resources: byName(resourceItems, (i) => ({ project: owner(i, 'projectName'), type: reference(i.spec?.type) })),
+    endpoints: byName(endpoints, (i) => ({ project: owner(i, 'projectName'), type: reference(i.spec?.type) })),
   };
 }
 

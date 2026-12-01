@@ -39,7 +39,7 @@ export function buildPutRequest(
   if (!spec?.update) return null;
   return {
     path: spec.itemPath,
-    params: { path: itemPathParams(spec, ns, name) },
+    params: { path: itemPathParams(spec, ns, name, body) },
     body: stripEnvelope(body),
   };
 }
@@ -57,7 +57,7 @@ export function buildPostRequest(
   if (!spec?.create) return null;
   return {
     path: spec.collectionPath,
-    params: { path: collectionPathParams(spec, ns) },
+    params: { path: collectionPathParams(spec, ns, body) },
     body: stripEnvelope(body),
   };
 }

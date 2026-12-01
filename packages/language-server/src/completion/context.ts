@@ -57,6 +57,7 @@ export function dynamicContext(
     components: { ...data.details?.components, ...file.details.components },
     projects: { ...data.details?.projects, ...file.details.projects },
     resources: { ...data.details?.resources, ...file.details.resources },
+    endpoints: { ...data.details?.endpoints, ...file.details.endpoints },
   };
 
   const sectionOf = (k: string, name: string, section: 'parameters' | 'environmentConfigs') =>
@@ -123,7 +124,7 @@ interface SameFile {
 
 /** Resources declared in the file's other documents: names, type schemas and references. */
 function sameFile(file: TextDocument): SameFile {
-  const out: SameFile = { names: {}, types: {}, details: { components: {}, projects: {}, resources: {} } };
+  const out: SameFile = { names: {}, types: {}, details: { components: {}, projects: {}, resources: {}, endpoints: {} } };
   for (const { document, kind } of isolatedDocuments(file)) {
     if (!kind) continue;
     let res: Record<string, unknown> | undefined;
@@ -152,8 +153,10 @@ function sameFile(file: TextDocument): SameFile {
     }
     if (kind === 'Project') out.details.projects[name] = { type: reference(spec.type) };
     if (kind === 'Resource') out.details.resources[name] = { project: typeof owner.projectName === 'string' ? owner.projectName : undefined, type: reference(spec.type) };
+    if (kind === 'Endpoint') out.details.endpoints[name] = { project: typeof owner.projectName === 'string' ? owner.projectName : undefined, type: reference(spec.type) };
+    if (kind === 'ReleaseLine' && typeof owner.componentName === 'string') (out.names[`ReleaseLine:${owner.componentName}`] ??= []).push(name);
     if (kind === 'Workload' && typeof owner.componentName === 'string' && spec.endpoints && typeof spec.endpoints === 'object') {
-      (out.names[`Endpoint:${owner.componentName}`] ??= []).push(...Object.keys(spec.endpoints as object));
+      (out.names[`WorkloadEndpoint:${owner.componentName}`] ??= []).push(...Object.keys(spec.endpoints as object));
     }
     if (kind === 'SecretReference' && Array.isArray(spec.data)) {
       out.names[`SecretReferenceKey:${name}`] = spec.data.flatMap((d) => (typeof d?.secretKey === 'string' ? [d.secretKey] : []));

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "ReleaseLine",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_releaselines.yaml",
+  "title": "OpenChoreo ReleaseLine",
+  "description": "ReleaseLine is a named series of releases of one Component that evolves independently of the\ncomponent's other lines. Each line has its own Workload, ComponentReleases, and at most one\nReleaseBinding per Environment. Every component also has an implicit main line, which has no\nReleaseLine: resources without spec.owner.releaseLine belong to it.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "ReleaseLine"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the ReleaseLine"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "ReleaseLineSpec defines the desired state of ReleaseLine.\nValues set here are layered on top of the owning Component's spec for this line only.",
+      "properties": {
+        "autoDeploy": {
+          "description": "AutoDeploy overrides Component.spec.autoDeploy for this line.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "Owner identifies the component this release line belongs to.",
+          "properties": {
+            "componentName": {
+              "description": "ComponentName is the name of the component.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Component"
+            },
+            "projectName": {
+              "description": "ProjectName is the name of the project that owns the component.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Project"
+            }
+          },
+          "required": [
+            "componentName",
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "parameters": {
+          "description": "Parameters are deep-merged onto Component.spec.parameters for this line.\nMaps merge key by key; scalars and lists replace."
+        },
+        "traits": {
+          "description": "Traits are merged onto Component.spec.traits for this line, keyed by (kind, name, instanceName).\nA matching trait has its parameters deep-merged; a new trait is appended.",
+          "items": {
+            "description": "ComponentTrait represents an trait instance attached to a component",
+            "properties": {
+              "instanceName": {
+                "description": "InstanceName uniquely identifies this trait instance within the component\nAllows the same trait to be used multiple times with different configurations\nMust be unique across all traits in the component",
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "default": "Trait",
+                "description": "Kind is the kind of trait (Trait or ClusterTrait)",
+                "enum": [
+                  "Trait",
+                  "ClusterTrait"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "Name is the name of the Trait resource to use",
+                "minLength": 1,
+                "type": "string",
+                "x-openchoreo-ref": "Trait+ClusterTrait"
+              },
+              "parameters": {
+                "description": "Parameters contains the trait parameter values\nThe schema for these values is defined in the Trait's parameters schema"
+              }
+            },
+            "required": [
+              "instanceName",
+              "name"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "type": "array"
+        },
+        "workflow": {
+          "description": "Workflow overrides the build configuration of Component.spec.workflow for this line.",
+          "properties": {
+            "parameters": {
+              "description": "Parameters are deep-merged onto Component.spec.workflow.parameters for this line,\ntypically to build from a different branch.",
+              "type": "object"
+            }
+          },
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "owner"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

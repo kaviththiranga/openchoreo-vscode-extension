@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "ProjectReleaseBinding",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_projectreleasebindings.yaml",
+  "title": "OpenChoreo ProjectReleaseBinding",
+  "description": "ProjectReleaseBinding is the Schema for the projectreleasebindings API.\nPins a ProjectRelease to an Environment, owns the cell namespace for the\n(Project, Environment) tuple, and applies the inlined (Cluster)ProjectType\nresources to that namespace. Authored externally; the Project controller\nonly seeds an empty projectRelease pin and cascades deletion on project\nfinalize.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "ProjectReleaseBinding"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the ProjectReleaseBinding"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "ProjectReleaseBindingSpec defines the desired state of ProjectReleaseBinding.\nPins a ProjectRelease to an Environment and carries per-env overrides for\nthe schema declared on the inlined (Cluster)ProjectType environmentConfigs.\nOwns the cell namespace for (Project, Environment); applies the inlined\n(Cluster)ProjectType.spec.resources to that namespace. In Observe mode it\nmaps the environment to an existing namespace and writes nothing to it.\nAn empty projectRelease pin is seeded once by the Project controller with\nthe project's latest release; advancing the pin afterwards is manual\n(e.g. via `occ project promote` or kubectl edit).",
+      "properties": {
+        "environment": {
+          "description": "Environment is the name of the Environment this binding targets.",
+          "minLength": 1,
+          "type": "string",
+          "x-openchoreo-ref": "Environment"
+        },
+        "environmentConfigs": {
+          "description": "EnvironmentConfigs provides per-environment values for the schema declared\non the inlined (Cluster)ProjectType environmentConfigs. Validated against\nthe schema on the referenced ProjectRelease by the binding controller;\nfailures surface via status.conditions."
+        },
+        "mode": {
+          "default": "Manage",
+          "description": "Mode decides whether this binding owns a generated namespace and applies\nthe inlined (Cluster)ProjectType resources to it (Manage), or maps the\nenvironment to an existing namespace and only reads it (Observe). In\nObserve mode, projectRelease and environmentConfigs are ignored.",
+          "enum": [
+            "Manage",
+            "Observe"
+          ],
+          "type": "string"
+        },
+        "observe": {
+          "description": "Observe configures Observe mode.",
+          "properties": {
+            "namespace": {
+              "description": "Namespace is the existing data-plane namespace this binding observes. The\nenvironment must list it in spec.observe.allowedNamespaces.",
+              "maxLength": 63,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "type": "string"
+            },
+            "resources": {
+              "description": "Resources lists project-level objects in the namespace to observe, such\nas NetworkPolicies or ResourceQuotas.",
+              "items": {
+                "description": "ObservedResourceClaim names an existing object for a binding in observe mode\nto read. The object is in the namespace the binding observes, so only\nnamespaced kinds can be claimed.",
+                "properties": {
+                  "apiVersion": {
+                    "description": "APIVersion is the object's API version, such as \"apps/v1\" or \"v1\".",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "pattern": "^([^/]+/)?[^/]+$",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Kind is the object's kind, such as \"Deployment\".",
+                    "maxLength": 63,
+                    "minLength": 1,
+                    "pattern": "^[A-Z][A-Za-z0-9]*$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Name is the object's name.",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "apiVersion",
+                  "kind",
+                  "name"
+                ],
+                "type": "object",
+                "additionalProperties": false
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "namespace"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "owner": {
+          "description": "Owner identifies the project this ProjectReleaseBinding belongs to.",
+          "properties": {
+            "projectName": {
+              "description": "ProjectName is the name of the project that owns this binding.",
+              "minLength": 1,
+              "type": "string",
+              "x-openchoreo-ref": "Project"
+            }
+          },
+          "required": [
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "projectRelease": {
+          "description": "ProjectRelease is the name of the ProjectRelease pinned by this binding.\nLeave unset to have the Project controller seed it once with the\nproject's latest release; the binding stays pending until the pin is\nset. A set pin is never touched by controllers — advancing it is left\nto whoever drives promotion (occ, GitOps, manual kubectl edit).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "environment",
+        "owner"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

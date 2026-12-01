@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-openchoreo-kind": "RenderedRelease",
+  "x-openchoreo-source": "openchoreo/openchoreo v1.4.0-m.3 config/crd/bases/openchoreo.dev_renderedreleases.yaml",
+  "title": "OpenChoreo RenderedRelease",
+  "description": "RenderedRelease is the Schema for the renderedreleases API.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "openchoreo.dev/v1alpha1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "RenderedRelease"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the RenderedRelease"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace",
+          "x-openchoreo-ref": "Namespace"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "description": "RenderedReleaseSpec defines the desired state of RenderedRelease.",
+      "properties": {
+        "environmentName": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "interval": {
+          "description": "Interval watch interval for the release resources when stable.\nDefaults to the controller's stable interval (1m unless configured) if not\nspecified. Set to 0 to stop periodic checks.",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$",
+          "type": "string"
+        },
+        "mode": {
+          "default": "Manage",
+          "description": "Mode decides whether the manifests in spec.resources are applied. Manage\napplies them. Observe does not, and removes whatever this release applied\nearlier. Observed resources are read in both modes. Defaults to Manage.",
+          "enum": [
+            "Manage",
+            "Observe"
+          ],
+          "type": "string"
+        },
+        "observedResources": {
+          "description": "ObservedResources lists existing objects on the target plane that this\nrelease reads and reports in status.observedResources. They are never\ncreated, updated, labeled or deleted, in either mode.",
+          "items": {
+            "description": "ObservedResource names an existing object on the target plane for a\nRenderedRelease to read.",
+            "properties": {
+              "apiVersion": {
+                "description": "APIVersion is the object's API version, such as \"apps/v1\" or \"v1\".",
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^([^/]+/)?[^/]+$",
+                "type": "string"
+              },
+              "id": {
+                "description": "ID identifies this entry in status.observedResources. It is unique within\nobservedResources.",
+                "maxLength": 63,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "description": "Kind is the object's kind, such as \"Deployment\".",
+                "maxLength": 63,
+                "minLength": 1,
+                "pattern": "^[A-Z][A-Za-z0-9]*$",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name is the object's name.",
+                "maxLength": 253,
+                "minLength": 1,
+                "type": "string"
+              },
+              "namespace": {
+                "description": "Namespace is the object's namespace. Empty for cluster-scoped kinds.",
+                "maxLength": 63,
+                "type": "string"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "id",
+              "kind",
+              "name"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "type": "array"
+        },
+        "owner": {
+          "description": "RenderedReleaseOwner identifies the owner of a RenderedRelease. ProjectName\nis always required. The optional name fields disambiguate the binding kind:\n  - ComponentName set: produced by a ReleaseBinding (component)\n  - ResourceName set:  produced by a ResourceReleaseBinding\n  - EndpointName set:  produced by an EndpointReleaseBinding\n  - All unset:         produced by a ProjectReleaseBinding (project-level\n    infra including the cell namespace)\n\nAt most one of ComponentName, ResourceName or EndpointName may be set.",
+          "properties": {
+            "componentName": {
+              "description": "ComponentName is set when the RenderedRelease is owned by a Component\n(via ReleaseBinding). Mutually exclusive with ResourceName.",
+              "type": "string"
+            },
+            "endpointName": {
+              "description": "EndpointName is set when the RenderedRelease is owned by an Endpoint\n(via EndpointReleaseBinding). Mutually exclusive with ComponentName and\nResourceName.",
+              "type": "string"
+            },
+            "projectName": {
+              "description": "ProjectName is the name of the Project the owner belongs to.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "resourceName": {
+              "description": "ResourceName is set when the RenderedRelease is owned by a Resource\n(via ResourceReleaseBinding). Mutually exclusive with ComponentName.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "projectName"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "progressingInterval": {
+          "description": "ProgressingInterval watch interval for the release resources when transitioning.\nDefaults to the controller's progressing interval (10s unless configured) if not\nspecified. Set to 0 to stop periodic checks.",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$",
+          "type": "string"
+        },
+        "resources": {
+          "description": "Scalable resource template approach (KRO-inspired)\nSupports any Kubernetes resource type including HPA, PDB, NetworkPolicy, CRDs, etc. that can\nbe applied to the data plane.",
+          "items": {
+            "description": "RenderedManifest defines a Kubernetes resource template that can be applied to the data plane.",
+            "properties": {
+              "id": {
+                "description": "Unique identifier for the resource",
+                "minLength": 1,
+                "type": "string"
+              },
+              "object": {
+                "description": "Object contains the complete Kubernetes resource definition"
+              }
+            },
+            "required": [
+              "id",
+              "object"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "type": "array"
+        },
+        "targetPlane": {
+          "default": "dataplane",
+          "description": "TargetPlane specifies which plane this release should be deployed to.\nDefaults to \"dataplane\" if not specified.",
+          "enum": [
+            "dataplane",
+            "observabilityplane"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "environmentName",
+        "owner"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

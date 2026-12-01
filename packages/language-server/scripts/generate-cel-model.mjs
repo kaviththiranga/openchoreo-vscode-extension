@@ -7,6 +7,7 @@
  * marshals into the CEL context, plus the helper macros and oc_* functions.
  *
  *   node scripts/generate-cel-model.mjs --openchoreo ~/git/openchoreo --ref v1.3.3
+ *   node scripts/generate-cel-model.mjs --openchoreo ~/git/openchoreo --ref v1.4.0-m.3 --out celModel.1.4.generated.json
  *
  * Use the same --ref as the CRD schemas (packages/extension/scripts/generate-schemas.mjs).
  */
@@ -26,6 +27,7 @@ if (!repo) {
   process.exit(1);
 }
 const show = (file) => execFileSync('git', ['-C', repo, 'show', `${ref}:${file}`], { encoding: 'utf8', maxBuffer: 1 << 24 });
+const exists = (file) => execFileSync('git', ['-C', repo, 'ls-tree', '--name-only', ref, file], { encoding: 'utf8' }).trim() !== '';
 
 /** Go packages whose structs make up the CEL contexts, and their files. */
 const PACKAGES = {
@@ -37,7 +39,12 @@ const PACKAGES = {
   ],
   resource: ['internal/pipeline/resource/types.go'],
   project: ['internal/pipeline/project/types.go'],
+  // OpenChoreo 1.4+: (Cluster)EndpointType templates.
+  endpoint: ['internal/pipeline/endpoint/types.go'],
 };
+for (const [pkg, files] of Object.entries(PACKAGES)) if (!files.every(exists)) delete PACKAGES[pkg];
+/** Go package names used as qualifiers in type aliases, and the PACKAGES key they map to. */
+const QUALIFIERS = { projectpipeline: 'project' };
 
 /** Struct fields that are not CEL variables (internal precomputed views). */
 const HIDDEN = new Set(['derived']);
@@ -54,6 +61,12 @@ function parseStructs(source) {
   let comment = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const alias = /^type (\w+) = (\w+)\.(\w+)$/.exec(line);
+    if (alias && QUALIFIERS[alias[2]]) {
+      structs[alias[1]] = { alias: { pkg: QUALIFIERS[alias[2]], name: alias[3] } };
+      comment = [];
+      continue;
+    }
     const head = /^type (\w+) struct \{/.exec(line);
     if (!head) {
       comment = /^\/\//.test(line) ? [...comment, line.replace(/^\/\/\s?/, '')] : [];
@@ -108,6 +121,7 @@ function typeOf(expr, pkg) {
   return packages[pkg][expr] ? register(pkg, expr, packages[pkg]) : 'dyn';
 }
 function register(pkg, name, structs) {
+  if (structs[name]?.alias) return register(structs[name].alias.pkg, structs[name].alias.name, packages[structs[name].alias.pkg]);
   const id = `${pkg}.${name}`;
   if (types[id] || !structs[name]) return structs[name] ? id : 'dyn';
   types[id] = { doc: structs[name].doc, fields: {} };
@@ -191,6 +205,7 @@ const model = {
     resource: context('resource', 'BaseContext'),
     project: context('project', 'BaseContext'),
     workflow,
+    ...(packages.endpoint ? { endpoint: context('endpoint', 'BaseContext') } : {}),
   },
   macros: macros(),
   functions: functions(),
@@ -198,6 +213,6 @@ const model = {
 delete types['component.DerivedContext'];
 model.types = Object.fromEntries(Object.entries(types).sort(([a], [b]) => a.localeCompare(b)));
 
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'completion', 'celModel.generated.json');
+const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'completion', arg('out', 'celModel.generated.json'));
 writeFileSync(out, JSON.stringify(model, null, 2) + '\n');
 console.log(`Wrote ${out}: ${Object.keys(model.contexts).length} contexts, ${Object.keys(model.types).length} types, ${model.functions.length} functions from ${ref}`);

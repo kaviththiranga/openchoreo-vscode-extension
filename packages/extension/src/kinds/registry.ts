@@ -4,8 +4,28 @@
 import type { OpenChoreoAPI } from '@openchoreo/openchoreo-client-node';
 import type { ResourceNodeType } from '../treeView/types';
 
+/**
+ * OpenChoreo 1.4 routes the pinned client (1.3) does not type yet, from
+ * openapi/openchoreo-api.yaml at v1.4.0-m.3. Drop them when the client moves to 1.4.
+ */
+type Api14Path =
+  | '/api/v1/namespaces/{namespaceName}/components/{componentName}/releaselines'
+  | '/api/v1/namespaces/{namespaceName}/components/{componentName}/releaselines/{releaseLineName}'
+  | '/api/v1/namespaces/{namespaceName}/endpoints'
+  | '/api/v1/namespaces/{namespaceName}/endpoints/{endpointName}'
+  | '/api/v1/namespaces/{namespaceName}/endpointtypes'
+  | '/api/v1/namespaces/{namespaceName}/endpointtypes/{etName}'
+  | '/api/v1/namespaces/{namespaceName}/endpointtypes/{etName}/schema'
+  | '/api/v1/namespaces/{namespaceName}/endpointreleases'
+  | '/api/v1/namespaces/{namespaceName}/endpointreleases/{endpointReleaseName}'
+  | '/api/v1/namespaces/{namespaceName}/endpointreleasebindings'
+  | '/api/v1/namespaces/{namespaceName}/endpointreleasebindings/{endpointReleaseBindingName}'
+  | '/api/v1/clusterendpointtypes'
+  | '/api/v1/clusterendpointtypes/{cetName}'
+  | '/api/v1/clusterendpointtypes/{cetName}/schema';
+
 /** Any route of the OpenChoreo API — typos and removed routes fail type-checking. */
-export type ApiPath = keyof OpenChoreoAPI.paths;
+export type ApiPath = keyof OpenChoreoAPI.paths | Api14Path;
 
 /**
  * Everything the extension needs to know about one OpenChoreo resource kind
@@ -36,7 +56,16 @@ export interface KindSpec {
   deleteAction?: string;
   /** First OpenChoreo [major, minor] that serves this kind. */
   since?: [number, number];
+  /**
+   * For kinds served under another resource (a ReleaseLine under its
+   * Component): the path parameter, and the field of the resource that holds it.
+   * Such resources are addressed as `<parent>~<name>` in tree nodes and URIs.
+   */
+  parent?: { param: string; field: string[] };
 }
+
+/** Separator of `<parent>~<name>` keys; `~` never appears in Kubernetes names. */
+export const PARENT_SEPARATOR = '~';
 
 /**
  * Generated from openapi/openchoreo-api.yaml at OpenChoreo v1.3.3, then
@@ -220,6 +249,74 @@ export const KIND_REGISTRY: readonly KindSpec[] = [
     update: true,
     delete: true,
     since: [1, 3],
+  },
+  {
+    kind: 'Endpoint',
+    label: 'Endpoint',
+    scope: 'namespace',
+    nodeType: 'endpoint',
+    collectionPath: '/api/v1/namespaces/{namespaceName}/endpoints',
+    itemPath: '/api/v1/namespaces/{namespaceName}/endpoints/{endpointName}',
+    nameParam: 'endpointName',
+    create: true,
+    update: true,
+    delete: true,
+    deleteAction: 'endpoint:delete',
+    since: [1, 4],
+  },
+  {
+    kind: 'EndpointRelease',
+    label: 'Endpoint Release',
+    scope: 'namespace',
+    collectionPath: '/api/v1/namespaces/{namespaceName}/endpointreleases',
+    itemPath: '/api/v1/namespaces/{namespaceName}/endpointreleases/{endpointReleaseName}',
+    nameParam: 'endpointReleaseName',
+    create: false,
+    update: false,
+    delete: false,
+    since: [1, 4],
+  },
+  {
+    kind: 'EndpointReleaseBinding',
+    label: 'Endpoint Release Binding',
+    scope: 'namespace',
+    nodeType: 'endpoint-release-binding',
+    collectionPath: '/api/v1/namespaces/{namespaceName}/endpointreleasebindings',
+    itemPath: '/api/v1/namespaces/{namespaceName}/endpointreleasebindings/{endpointReleaseBindingName}',
+    nameParam: 'endpointReleaseBindingName',
+    create: true,
+    update: true,
+    delete: true,
+    since: [1, 4],
+  },
+  {
+    kind: 'EndpointType',
+    label: 'Endpoint Type',
+    scope: 'namespace',
+    nodeType: 'endpoint-type',
+    collectionPath: '/api/v1/namespaces/{namespaceName}/endpointtypes',
+    itemPath: '/api/v1/namespaces/{namespaceName}/endpointtypes/{etName}',
+    nameParam: 'etName',
+    schemaPath: '/api/v1/namespaces/{namespaceName}/endpointtypes/{etName}/schema',
+    create: true,
+    update: true,
+    delete: true,
+    deleteAction: 'endpointtype:delete',
+    since: [1, 4],
+  },
+  {
+    kind: 'ReleaseLine',
+    label: 'Release Line',
+    scope: 'namespace',
+    nodeType: 'release-line',
+    collectionPath: '/api/v1/namespaces/{namespaceName}/components/{componentName}/releaselines',
+    itemPath: '/api/v1/namespaces/{namespaceName}/components/{componentName}/releaselines/{releaseLineName}',
+    nameParam: 'releaseLineName',
+    parent: { param: 'componentName', field: ['spec', 'owner', 'componentName'] },
+    create: true,
+    update: true,
+    delete: true,
+    since: [1, 4],
   },
   {
     kind: 'ReleaseBinding',
@@ -422,6 +519,20 @@ export const KIND_REGISTRY: readonly KindSpec[] = [
     delete: true,
   },
   {
+    kind: 'ClusterEndpointType',
+    label: 'Cluster Endpoint Type',
+    scope: 'cluster',
+    nodeType: 'cluster-endpoint-type',
+    collectionPath: '/api/v1/clusterendpointtypes',
+    itemPath: '/api/v1/clusterendpointtypes/{cetName}',
+    nameParam: 'cetName',
+    schemaPath: '/api/v1/clusterendpointtypes/{cetName}/schema',
+    create: true,
+    update: true,
+    delete: true,
+    since: [1, 4],
+  },
+  {
     kind: 'ClusterProjectType',
     label: 'Cluster Project Type',
     scope: 'cluster',
@@ -501,23 +612,46 @@ export function kindSpecForNode(nodeType: ResourceNodeType | string): KindSpec |
   return BY_NODE_TYPE.get(nodeType as ResourceNodeType);
 }
 
-/** Path parameters for a resource's item route. */
+const fieldOf = (body: unknown, field: string[]): string | undefined => {
+  const v = field.reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), body);
+  return typeof v === 'string' && v ? v : undefined;
+};
+
+/** The key a resource is addressed by in tree nodes and URIs: `<parent>~<name>` for kinds served under a parent. */
+export function resourceKey(spec: KindSpec | undefined, name: string, body?: unknown): string {
+  const parent = spec?.parent ? fieldOf(body, spec.parent.field) : undefined;
+  return parent && !name.includes(PARENT_SEPARATOR) ? `${parent}${PARENT_SEPARATOR}${name}` : name;
+}
+
+/**
+ * Path parameters for a resource's item route. `name` may be a
+ * `<parent>~<name>` key; otherwise a parent comes from `body`.
+ */
 export function itemPathParams(
   spec: KindSpec,
   namespace: string | undefined,
   name: string,
+  body?: unknown,
 ): Record<string, string> {
   const params: Record<string, string> = { [spec.nameParam]: name };
   if (spec.scope === 'namespace') params.namespaceName = namespace ?? '';
+  if (spec.parent) {
+    const i = name.indexOf(PARENT_SEPARATOR);
+    params[spec.nameParam] = i >= 0 ? name.slice(i + 1) : name;
+    params[spec.parent.param] = i >= 0 ? name.slice(0, i) : fieldOf(body, spec.parent.field) ?? '';
+  }
   return params;
 }
 
-/** Path parameters for a resource's collection route. */
+/** Path parameters for a resource's collection route; a parent comes from `body`. */
 export function collectionPathParams(
   spec: KindSpec,
   namespace: string | undefined,
+  body?: unknown,
 ): Record<string, string> {
-  return spec.scope === 'namespace' ? { namespaceName: namespace ?? '' } : {};
+  const params: Record<string, string> = spec.scope === 'namespace' ? { namespaceName: namespace ?? '' } : {};
+  if (spec.parent) params[spec.parent.param] = fieldOf(body, spec.parent.field) ?? '';
+  return params;
 }
 
 /**
@@ -550,6 +684,12 @@ export const REFERENCE_TARGET_KINDS: readonly string[] = [
   'SecretReference',
   'AuthzRole',
   'ClusterAuthzRole',
+  // OpenChoreo 1.4+
+  'ReleaseLine',
+  'Endpoint',
+  'EndpointType',
+  'ClusterEndpointType',
+  'EndpointRelease',
 ];
 
 /**

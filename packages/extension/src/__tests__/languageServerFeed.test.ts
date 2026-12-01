@@ -78,7 +78,12 @@ describe('cluster completion feeds', () => {
       if (path.endsWith('/projectreleases')) return list({ metadata: { name: 'shop-1' }, spec: { owner: { projectName: 'shop' } } });
       if (path.endsWith('/resourcereleases')) return list({ metadata: { name: 'db-1' }, spec: { owner: { projectName: 'shop', resourceName: 'db' } } });
       if (path.endsWith('/resources')) return list({ metadata: { name: 'db' }, spec: { owner: { projectName: 'shop' }, type: { kind: 'ClusterResourceType', name: 'postgres' } } });
-      if (path.endsWith('/workloads')) return list({ metadata: { name: 'api-workload' }, spec: { owner: { componentName: 'api' }, endpoints: { http: {}, grpc: {} } } });
+      if (path.endsWith('/workloads')) return list(
+        { metadata: { name: 'api-workload' }, spec: { owner: { componentName: 'api' }, endpoints: { http: {}, grpc: {} } } },
+        { metadata: { name: 'api-next-workload' }, spec: { owner: { componentName: 'api', releaseLine: 'next' } } },
+      );
+      if (path.endsWith('/endpoints')) return list({ metadata: { name: 'api-public' }, spec: { owner: { projectName: 'shop' }, type: { kind: 'ClusterEndpointType', name: 'route' } } });
+      if (path.endsWith('/endpointreleases')) return list({ metadata: { name: 'api-public-1' }, spec: { owner: { projectName: 'shop', endpointName: 'api-public' } } });
       if (path.endsWith('/secretreferences')) return list({ metadata: { name: 'db-creds' }, spec: { data: [{ secretKey: 'username' }, { secretKey: 'password' }] } });
       if (path === '/api/v1/authz/actions') return { data: [{ name: 'component:view', lowestScope: 'component' }, { name: 'project:view', lowestScope: 'project' }] } as never;
       return get(path);
@@ -87,7 +92,8 @@ describe('cluster completion feeds', () => {
     const names = f.sendNotification.mock.calls.find(([method]) => method === 'openchoreo/updateResources')?.[1] as Record<string, string[]>;
     expect(names).toMatchObject({
       'Component:shop': ['api'], 'ProjectRelease:shop': ['shop-1'], 'ResourceRelease:db': ['db-1'], 'Resource:shop': ['db'],
-      'Endpoint:api': ['http', 'grpc'], 'SecretReferenceKey:db-creds': ['username', 'password'],
+      'WorkloadEndpoint:api': ['http', 'grpc'], 'SecretReferenceKey:db-creds': ['username', 'password'],
+      'ReleaseLine:api': ['next'], 'EndpointRelease:api-public': ['api-public-1'], Endpoint: ['api-public'],
       Resource: ['db'], SecretReference: ['db-creds'], AuthzAction: ['component:view', 'project:view'],
     });
     expect(f.sendNotification).toHaveBeenCalledWith('openchoreo/updateResourceDetails', {
@@ -95,7 +101,9 @@ describe('cluster completion feeds', () => {
         workflow: { kind: 'ClusterWorkflow', name: 'dockerfile-builder' }, traits: [{ kind: 'ClusterTrait', name: 'storage', instanceName: 'data' }] } },
       projects: { shop: { type: { kind: 'ClusterProjectType', name: 'default' } } },
       resources: { db: { project: 'shop', type: { kind: 'ClusterResourceType', name: 'postgres' } } },
+      endpoints: { 'api-public': { project: 'shop', type: { kind: 'ClusterEndpointType', name: 'route' } } },
     });
+    expect(names.ReleaseLine).toBeUndefined(); // no namespace-wide list: never checked unscoped
 
     f.sendNotification.mockClear();
     await pushResourceNames(f.client, f.manager, f.auth);

@@ -19,7 +19,7 @@ function firstExisting(...candidates: string[]): string {
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[candidates.length - 1];
 }
 
-export function createBundledLanguageClient(extensionPath: string, onClosed: () => void): ManagedLanguageClient {
+export function createBundledLanguageClient(extensionPath: string, onClosed: () => void, openchoreoVersion?: string): ManagedLanguageClient {
   const serverModule = firstExisting(
     path.join(extensionPath, 'language-server', 'dist', 'server.js'),
     path.join(extensionPath, '..', 'language-server', 'dist', 'server.js'),
@@ -36,7 +36,7 @@ export function createBundledLanguageClient(extensionPath: string, onClosed: () 
       { scheme: 'untitled', language: 'yaml' },
       { scheme: FS_SCHEME },
     ],
-    initializationOptions: { schemasPath },
+    initializationOptions: { schemasPath, openchoreoVersion },
     synchronize: { fileEvents: watcher },
     errorHandler: {
       error: () => ({ action: ErrorAction.Shutdown }),

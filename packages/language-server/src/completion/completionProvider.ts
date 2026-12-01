@@ -255,7 +255,16 @@ const SCOPED: Array<{ kinds: string[]; path: RegExp; ref: string; label: string;
   { kinds: ['ReleaseBinding', 'Workload'], path: /^spec\.owner\.componentName$/, ref: 'Component', label: 'Component', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
   { kinds: ['ResourceReleaseBinding'], path: /^spec\.owner\.resourceName$/, ref: 'Resource', label: 'Resource', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
   { kinds: ['AuthzRoleBinding'], path: /^spec\.roleMappings\.\[\]\.scope\.component$/, ref: 'Component', label: 'Component', scope: (_d, c) => sibling(c, 'project'), fallback: true },
-  { kinds: ['Workload'], path: /^spec\.dependencies\.endpoints\.\[\]\.name$/, ref: 'Endpoint', label: 'endpoint', scope: (_d, c) => sibling(c, 'component') },
+  { kinds: ['Workload'], path: /^spec\.dependencies\.endpoints\.\[\]\.name$/, ref: 'WorkloadEndpoint', label: 'endpoint', scope: (_d, c) => sibling(c, 'component') },
+  // OpenChoreo 1.4: release lines and endpoints.
+  { kinds: ['ReleaseBinding', 'Workload', 'ComponentRelease'], path: /^spec\.owner\.releaseLine$/, ref: 'ReleaseLine', label: 'ReleaseLine', scope: (d) => get(d, 'spec', 'owner', 'componentName') },
+  { kinds: ['ReleaseLine', 'Endpoint'], path: /^spec\.owner\.componentName$/, ref: 'Component', label: 'Component', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
+  { kinds: ['Endpoint'], path: /^spec\.owner\.releaseLineName$/, ref: 'ReleaseLine', label: 'ReleaseLine', scope: (d) => get(d, 'spec', 'owner', 'componentName') },
+  { kinds: ['Endpoint'], path: /^spec\.backendRefs\.\[\]\.component\.endpoint$/, ref: 'WorkloadEndpoint', label: 'endpoint', scope: (_d, c) => sibling(c, 'name') },
+  { kinds: ['Endpoint'], path: /^spec\.backendRefs\.\[\]\.component\.releaseLine$/, ref: 'ReleaseLine', label: 'ReleaseLine', scope: (_d, c) => sibling(c, 'name') },
+  { kinds: ['Endpoint'], path: /^spec\.backendRefs\.\[\]\.component\.name$/, ref: 'Component', label: 'Component', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
+  { kinds: ['EndpointRelease', 'EndpointReleaseBinding'], path: /^spec\.owner\.endpointName$/, ref: 'Endpoint', label: 'Endpoint', scope: (d) => get(d, 'spec', 'owner', 'projectName'), fallback: true },
+  { kinds: ['EndpointReleaseBinding'], path: /^spec\.endpointRelease$/, ref: 'EndpointRelease', label: 'EndpointRelease', scope: (d) => get(d, 'spec', 'owner', 'endpointName') },
   { kinds: ['Workload', 'ReleaseBinding'], path: /secretKeyRef\.key$/, ref: 'SecretReferenceKey', label: 'SecretReference key', scope: (_d, c) => sibling(c, 'name') },
 ];
 
