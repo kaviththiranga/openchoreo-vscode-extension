@@ -29,6 +29,7 @@ export function validateReferences(
   resourceNames: Record<string, string[]>,
   diagnostics: Diagnostic[],
   path: string[],
+  namespace?: string,
 ): void {
   if (!schema.properties) {
     return;
@@ -70,7 +71,7 @@ export function validateReferences(
           diagnostics.push({
             severity: DiagnosticSeverity.Warning,
             range,
-            message: `${kindLabel} '${value}' not found in current namespace${suggestion ? `. Did you mean '${suggestion}'?` : ''}`,
+            message: `${kindLabel} '${value}' not found${kinds.some((k) => !k.startsWith('Cluster')) ? (namespace ? ` in namespace '${namespace}'` : ' in the current namespace') : ''}${suggestion ? `. Did you mean '${suggestion}'?` : ''}`,
             source: 'openchoreo',
             code: 'unknown-reference',
             data: { ...(suggestion ? { replace: suggestion } : {}), create: { kinds, name: value } } satisfies FixData,
@@ -88,6 +89,7 @@ export function validateReferences(
         resourceNames,
         diagnostics,
         [...path, key],
+        namespace,
       );
     }
 
@@ -116,6 +118,7 @@ export function validateReferences(
               resourceNames,
               diagnostics,
               [...path, key, '[]'],
+              namespace,
             );
           }
         }

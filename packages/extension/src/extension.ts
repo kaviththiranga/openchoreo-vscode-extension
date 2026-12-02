@@ -306,6 +306,11 @@ export async function activate(
         : undefined;
       if (languageServer?.backend() === 'bundled' && current() && client.isRunning()) {
         await client.sendNotification('openchoreo/setVersion', { version: openchoreoVersion() });
+        // References are checked per document namespace: say which namespace the names are for, and what Git declares.
+        await client.sendNotification('openchoreo/updateResourceScope', {
+          namespace: authProvider.getContextInfo()?.namespace,
+          repository: repoIndex.namesByNamespace(),
+        });
       }
       await Promise.all([
         pushResourceNames(client, apiClientManager, authProvider, current, navigation, (ns) => repoIndex.namesByKind(ns), {
@@ -413,6 +418,8 @@ export async function activate(
     const timer = scheduleDeployCheck(observer, target, readyAt);
     if (timer) deployChecks.add(timer);
   };
+  // The version may already be known (read during login, before this listener existed): set the menus' flag now too.
+  void vscode.commands.executeCommand('setContext', 'openchoreo.observer14', serverInfo.supports(1, 4));
   context.subscriptions.push(
     incidents,
     incidents.onDidChange(() => resourceExplorer.refresh()),

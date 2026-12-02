@@ -37,6 +37,8 @@ export function validateDocument(
   schema: JsonSchema,
   textDocument: TextDocument,
   resourceNames: Record<string, string[]> = {},
+  /** The namespace references are checked in, for messages. */
+  namespace?: string,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
 
@@ -78,6 +80,7 @@ export function validateDocument(
           resourceNames,
           diagnostics,
           [],
+          namespace,
         );
       }
     }

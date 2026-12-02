@@ -22,6 +22,12 @@ export interface HoverData extends CompletionData {
   kind?: string;
 }
 
+/** Where a reference was looked for: the document's namespace when it names one. */
+const namespaceLabel = (ctx: { doc: Record<string, unknown> }) => {
+  const ns = (ctx.doc.metadata as { namespace?: unknown } | undefined)?.namespace;
+  return typeof ns === 'string' && ns ? `namespace '${ns}'` : 'the current namespace';
+};
+
 const markdown = (lines: string[], range?: Range): Hover => ({ contents: { kind: MarkupKind.Markdown, value: lines.join('\n') }, range });
 
 export function getHoverInfo(document: TextDocument, position: Position, schema: JsonSchema, data: HoverData = {}): Hover | null {
@@ -109,7 +115,7 @@ function valueHover(value: string, node: Node, siblings: Array<{ key: string; va
     const kinds = declared && all.includes(declared) ? [declared] : all;
     const found = kinds.find((k) => ctx.names[k]?.includes(value));
     const parts = [`**${value}** — ${found ? `\`${found}\`` : kinds.map((k) => `\`${k}\``).join(' or ')}`];
-    if (!found && kinds.every((k) => ctx.names[k] !== undefined)) parts.push('', `No ${kinds.join(' or ')} with this name in the current namespace or this file.`);
+    if (!found && kinds.every((k) => ctx.names[k] !== undefined)) parts.push('', `No ${kinds.join(' or ')} with this name in ${namespaceLabel(ctx)} or this file.`);
     const typeKinds = (found ? [found] : kinds).filter((k) => TYPE_KINDS.has(k));
     const name = value.includes('/') ? value.slice(value.indexOf('/') + 1) : value;
     const params = typeKinds.length ? ctx.dynamic.typeSchema(typeKinds, name, 'parameters') : undefined;

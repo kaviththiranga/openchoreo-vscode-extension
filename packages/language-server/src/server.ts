@@ -25,6 +25,8 @@ import { getDefinition } from './definitions';
 import { getReferences, prepareRename, rename } from './references';
 import { getSignatureHelp } from './signatureHelp';
 import { getInlayHints } from './inlayHints';
+import { sameFileNames } from './completion/context';
+import { documentNamespace, effectiveNames } from './validation/referenceScope';
 import { schemaVersionOf, type SchemaVersion } from './openchoreoVersion';
 import { useCelModel } from './completion/cel/types';
 
@@ -127,12 +129,29 @@ connection.onRequest('openchoreo/validate', (params: { text: string }) => {
 });
 
 /** Diagnostics for every OpenChoreo resource in a file, one per YAML document. */
+/** The namespace the cluster's names were listed for, and the names the GitOps repository declares by namespace. */
+let resourceScope: { namespace?: string; repository?: Record<string, Record<string, string[]>> } = {};
+
 function diagnosticsFor(file: TextDocument) {
-  return isolatedDocuments(file).flatMap(({ document, kind }) => {
+  const parts = isolatedDocuments(file);
+  const fileNames = parts.length > 1 ? sameFileNames(file) : {};
+  return parts.flatMap(({ document, kind, start, end }) => {
     const schema = kind ? schemas[kind] : undefined;
-    return schema ? validateDocument(document.getText(), schema, file, resourceNames) : [];
+    if (!schema) return [];
+    const docNamespace = documentNamespace(file.getText().slice(start, end));
+    const names = effectiveNames(
+      { cluster: resourceNames, clusterNamespace: resourceScope.namespace, repository: resourceScope.repository, sameFile: fileNames },
+      docNamespace,
+    );
+    return validateDocument(document.getText(), schema, file, names, docNamespace ?? resourceScope.namespace);
   });
 }
+
+// Bundled server only: which namespace the names are for, and what the repository declares per namespace.
+connection.onNotification('openchoreo/updateResourceScope', (params: typeof resourceScope) => {
+  resourceScope = params ?? {};
+  documents.all().forEach((d) => void validateTextDocument(d));
+});
 
 // Validate documents on open and change
 documents.onDidChangeContent((change) => {
@@ -162,7 +181,7 @@ connection.onCompletion((params): CompletionItem[] => {
   const schema = kind ? (schemas[kind] ?? null) : null;
 
   return getCompletionItems(current, params.position, schema, resourceNames, kind, resourceSchemas, {
-    details: resourceDetails, schemas, file: document,
+    details: resourceDetails, schemas, file: document, scope: resourceScope,
   });
 });
 
@@ -176,7 +195,7 @@ connection.onHover((params): Hover | null => {
   const { document: current, kind } = documentAt(document, document.offsetAt(params.position));
   const schema = kind ? schemas[kind] : undefined;
   return schema ? getHoverInfo(current, params.position, schema, {
-    kind, resourceNames, resourceSchemas, details: resourceDetails, file: document,
+    kind, resourceNames, resourceSchemas, details: resourceDetails, file: document, scope: resourceScope,
   }) : null;
 });
 

@@ -106,14 +106,14 @@ describe('reference checks', () => {
 
   it('flag a reference missing from the kind it names', () => {
     expect(run({ DataPlane: ['local'], ClusterDataPlane: ['other'], Namespace: ['default'] })).toContain(
-      "ClusterDataPlane 'shared' not found in current namespace",
+      "ClusterDataPlane 'shared' not found",
     );
   });
 
   it('check only the kind next to the name', () => {
     // A DataPlane called "shared" does not satisfy kind: ClusterDataPlane.
     expect(run({ DataPlane: ['shared'], ClusterDataPlane: ['other'], Namespace: ['default'] })).toContain(
-      "ClusterDataPlane 'shared' not found in current namespace",
+      "ClusterDataPlane 'shared' not found",
     );
     expect(run({ DataPlane: ['local'], ClusterDataPlane: ['shared'], Namespace: ['default'] })).toEqual([]);
   });
@@ -156,9 +156,9 @@ describe('reference checks', () => {
       }).map((d) => d.message);
     // The extension sends component types in the form references use.
     expect(check(['deployment/service', 'deployment/worker'])).toEqual([]);
-    expect(check(['deployment/worker'])).toContain("ClusterComponentType 'deployment/service' not found in current namespace");
+    expect(check(['deployment/worker'])).toContain("ClusterComponentType 'deployment/service' not found");
     // Same name, other workload type: not the type the Component asks for.
-    expect(check(['cronjob/service'])).toContain("ClusterComponentType 'deployment/service' not found in current namespace");
+    expect(check(['cronjob/service'])).toContain("ClusterComponentType 'deployment/service' not found");
   });
 });
 

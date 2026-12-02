@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 — 2026-12-02
+
+- Fix: references were checked against the occ context's namespace even in files for another namespace, so a GitOps repository with several namespaces got false "not found" warnings (an Environment in a pipeline, a pipeline in a Project). Each document is now checked in its own `metadata.namespace`; resources the repository declares for that namespace, and those declared in the same file, count too. The warning names the namespace, and cluster-scoped kinds still get checked everywhere. Completions and hovers follow the same rule
+- Fix: the observability menus (Show Metrics, Cost, Traces, …) could stay hidden on OpenChoreo 1.4, because the server version was read before the menus listened for it
+
 ## 0.8.0 — 2026-12-02
 
 The editor and the platform, closer: observability from the OpenChoreo 1.4 observer, GitOps drift where you work, visual editors, runbooks, and VS Code integrations from links to tasks.

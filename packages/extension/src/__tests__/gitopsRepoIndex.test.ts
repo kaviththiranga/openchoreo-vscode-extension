@@ -51,6 +51,19 @@ describe('GitOps repository index', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('groups reference names by namespace, for checks in each document namespace', async () => {
+    const index = new GitOpsRepoIndex();
+    add('api');
+    files.set('/repo/namespaces/acme/environments/qa.yaml', 'apiVersion: openchoreo.dev/v1alpha1\nkind: Environment\nmetadata:\n  name: qa\n  namespace: acme\n');
+    files.set('/repo/platform/types/service.yaml', 'apiVersion: openchoreo.dev/v1alpha1\nkind: ClusterComponentType\nmetadata:\n  name: service\nspec:\n  workloadType: deployment\n');
+    await index.rebuild();
+    expect(index.namesByNamespace()).toEqual({
+      default: { Component: ['api'] },
+      acme: { Environment: ['qa'] },
+      '': { ClusterComponentType: ['deployment/service'] },
+    });
+  });
+
   it('finds files on a rescan that the file watcher missed', async () => {
     const index = new GitOpsRepoIndex();
     add('api');

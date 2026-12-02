@@ -180,6 +180,17 @@ export class GitOpsRepoIndex implements vscode.Disposable {
     return names;
   }
 
+  /** Reference names the repository declares, by namespace ('' for resources without one). */
+  namesByNamespace(): Record<string, Record<string, string[]>> {
+    const out: Record<string, Record<string, string[]>> = {};
+    for (const e of this.entries()) {
+      const names = (out[e.namespace ?? ''] ??= {});
+      const name = referenceName(e.kind, e.name, e.workloadType);
+      (names[e.kind] ??= []).includes(name) || names[e.kind].push(name);
+    }
+    return out;
+  }
+
   entries(): RepoEntry[] {
     return [...this.byFile.values()].flat().filter((e) => this.isInRepository(e.uri));
   }

@@ -13,6 +13,7 @@ import type { CrdSchemaMap } from '../schemas/schemaLoader';
 import { isolatedDocuments } from '../documents';
 import { ITEM, type PathSegment } from './cursor';
 import type { DynamicContext, ResourceDetails, Schema } from './schemaWalk';
+import { documentNamespace, suggestionNames } from '../validation/referenceScope';
 
 /** Cached resource schemas from the extension (parameters / environmentConfigs openAPIV3Schema by kind and name). */
 export type ResourceSchemaCache = Record<string, Record<string, { parameters?: unknown; environmentConfigs?: unknown }>>;
@@ -27,6 +28,8 @@ export interface CompletionData {
   schemas?: CrdSchemaMap;
   /** The whole file, when `document` is one of its YAML documents. */
   file?: TextDocument;
+  /** The namespace `resourceNames` were listed for, and what the GitOps repository declares by namespace. */
+  scope?: { namespace?: string; repository?: Record<string, Record<string, string[]>> };
 }
 
 export interface Context {
@@ -44,7 +47,10 @@ export function dynamicContext(
   const { parsed, doc } = parsedData(document.getText());
 
   const file = sameFile(data.file ?? document);
-  const names: Record<string, string[]> = { ...liveNames };
+  // Names listed for another namespace than the document's don't apply to it.
+  const names: Record<string, string[]> = data.scope
+    ? suggestionNames({ cluster: liveNames, clusterNamespace: data.scope.namespace, repository: data.scope.repository }, documentNamespace(document.getText()))
+    : { ...liveNames };
   for (const [k, v] of Object.entries(file.names)) names[k] = [...new Set([...(names[k] ?? []), ...v])];
   const details: ResourceDetails = {
     components: { ...data.details?.components, ...file.details.components },
@@ -134,6 +140,11 @@ function parsedData(text: string): { parsed?: ReturnType<typeof parseDocument>; 
 
 /** The last file scanned: completions, hovers and inlay hints ask again for the same text. */
 let lastScan: { uri: string; text: string; result: SameFile } | undefined;
+
+/** Names of the resources a file's documents declare (in the form references use). */
+export function sameFileNames(file: TextDocument): Record<string, string[]> {
+  return sameFile(file).names;
+}
 
 function sameFile(file: TextDocument): SameFile {
   const text = file.getText();
