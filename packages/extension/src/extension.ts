@@ -52,6 +52,8 @@ import { IncidentWatch } from './observability/incidentWatch';
 import { registerTraceLinks } from './observability/traceLinks';
 import { scheduleDeployCheck } from './observability/deployCheck';
 import { RightSizingActions } from './observability/rightSizing';
+import { registerRunbooks } from './notebooks/runbook';
+import { registerVisualEditors } from './editor/visualEditors';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -423,6 +425,17 @@ export async function activate(
     vscode.languages.registerCodeActionsProvider({ language: 'yaml' }, new RightSizingActions(observer, currentNamespace), { providedCodeActionKinds: RightSizingActions.kinds }),
   );
   if (authProvider.getSession()) incidents.start();
+
+  // Runbooks (.ocnb notebooks with occ and API cells) and the visual editors
+  registerRunbooks(context, {
+    resolveBinary: resolveOccBinary,
+    apiClientManager,
+    vars: () => {
+      const info = authProvider.getContextInfo();
+      return { namespace: info?.namespace, project: info?.project || undefined };
+    },
+  });
+  registerVisualEditors(context, { apiClientManager, repoIndex, namespace: currentNamespace });
 
   // Links into the editor (portal, chat, teammates), and Copy Link
   registerUriHandler(context, (arg) => resolveNode(arg, sidebarProvider));

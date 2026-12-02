@@ -51,6 +51,33 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "notebooks": [
+      {
+        "type": "openchoreo-runbook",
+        "displayName": "OpenChoreo Runbook",
+        "selector": [{ "filenamePattern": "*.ocnb" }]
+      }
+    ],
+    "languages": [
+      {
+        "id": "openchoreo-api",
+        "aliases": ["OpenChoreo API"]
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "openchoreo.pipelineEditor",
+        "displayName": "OpenChoreo Pipeline Editor",
+        "selector": [{ "filenamePattern": "*.yaml" }, { "filenamePattern": "*.yml" }],
+        "priority": "option"
+      },
+      {
+        "viewType": "openchoreo.componentEditor",
+        "displayName": "OpenChoreo Component Editor",
+        "selector": [{ "filenamePattern": "*.yaml" }, { "filenamePattern": "*.yml" }],
+        "priority": "option"
+      }
+    ],
     "taskDefinitions": [
       {
         "type": "openchoreo",
@@ -699,6 +726,17 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "openchoreo.newRunbook",
+        "title": "New Runbook",
+        "category": "OpenChoreo"
+      },
+      {
+        "command": "openchoreo.openVisualEditor",
+        "title": "Open Visual Editor",
+        "category": "OpenChoreo",
+        "icon": "$(layout)"
+      },
+      {
         "command": "openchoreo.copyLink",
         "title": "Copy Link",
         "category": "OpenChoreo",
@@ -797,6 +835,11 @@
           "command": "openchoreo.whoChangedThis",
           "when": "resourceScheme == openchoreo && openchoreo.observer14",
           "group": "navigation@30"
+        },
+        {
+          "command": "openchoreo.openVisualEditor",
+          "when": "openchoreo.visualEditor && resourceLangId == yaml && !activeCustomEditorId",
+          "group": "navigation@21"
         },
         {
           "command": "openchoreo.previewPortalForm",
@@ -1397,6 +1440,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Show CPU, memory and cost per day above ReleaseBindings (OpenChoreo 1.4 observer)."
+        },
+        "openchoreo.runbooks.saveOutputs": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Save cell outputs in `.ocnb` runbooks. Off by default: outputs can hold resource details you may not want in git."
         },
         "openchoreo.localDev.keepTunnelsOpen": {
           "type": "boolean",

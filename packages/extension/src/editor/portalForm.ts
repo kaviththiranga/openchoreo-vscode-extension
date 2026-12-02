@@ -271,8 +271,19 @@ export function renderField(f: Field, value: unknown = f.default): string {
   }
 }
 
-/** The form for one schema section, grouped by x-openchoreo-section. */
-export function renderForm(model: FormModel): string {
+/** Defaults with the values a resource already sets laid over them. */
+export function mergeValues(defaults: unknown, values: unknown): unknown {
+  if (values === undefined) return defaults;
+  if (defaults && values && typeof defaults === 'object' && typeof values === 'object' && !Array.isArray(defaults) && !Array.isArray(values)) {
+    const out: Record<string, unknown> = { ...(defaults as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(values as Record<string, unknown>)) out[k] = mergeValues(out[k], v);
+    return out;
+  }
+  return values;
+}
+
+/** The form for one schema section, grouped by x-openchoreo-section; `current` are values a resource already sets. */
+export function renderForm(model: FormModel, current?: Record<string, unknown>): string {
   if (model.fields.length === 0) return '<p class="empty">This schema has no properties, so the portal shows no fields.</p>';
   const groups = new Map<string, Field[]>();
   for (const f of model.fields) {
@@ -280,7 +291,7 @@ export function renderForm(model: FormModel): string {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(f);
   }
-  const values = initialValues(model.fields);
+  const values = mergeValues(initialValues(model.fields), current) as Record<string, unknown>;
   const render = (fs: Field[]) => fs.map((f) => renderField(f, values[f.key] ?? f.default)).join('');
   if (groups.size === 1) return `<div class="form">${render(model.fields)}</div>`;
   const names = [...groups.keys()];

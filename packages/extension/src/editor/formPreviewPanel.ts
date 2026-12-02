@@ -209,10 +209,8 @@ pre#values { background: var(--vscode-textCodeBlock-background); padding: 8px 12
 #problems { font-weight: normal; color: var(--vscode-errorForeground); font-size: 0.9em; margin-left: 8px; }
 `;
 
-/** Runs in the webview: tabs, add/remove, and the values the form would send. */
-const SCRIPT = `
-(() => {
-  const vscode = acquireVsCodeApi();
+/** Reading and filling form fields in the webview; shared with the Component editor. */
+export const FORM_CORE = `
   const own = (el, selector) => [...el.querySelectorAll(selector)].filter((c) => c.parentElement.closest('.field, .section') === el);
   const ownInput = (el) => el.querySelector(':scope > input:not(.map-key), :scope > select, :scope > textarea');
 
@@ -271,6 +269,13 @@ const SCRIPT = `
     else if (input.tagName === 'SELECT') input.value = JSON.stringify(v);
     else input.value = String(v);
   }
+`;
+
+/** Runs in the webview: tabs, add/remove, and the values the form would send. */
+const SCRIPT = `
+(() => {
+  const vscode = acquireVsCodeApi();
+${FORM_CORE}
 
   function yaml(v, indent) {
     const pad = '  '.repeat(indent);
