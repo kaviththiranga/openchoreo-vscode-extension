@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.8.0 — 2026-12-02
+
+The editor and the platform, closer: observability from the OpenChoreo 1.4 observer, GitOps drift where you work, visual editors, runbooks, and VS Code integrations from links to tasks.
+
+### Observability (OpenChoreo 1.4)
+
+- **Metrics**, **traces** with a span waterfall, the **runtime topology**, **cost** with right-sizing, and **delivery insights (DORA)** panels from the observer
+- **Incidents**: sidebar badges, a message when one opens, and **Ask the SRE Agent**
+- **Who Changed This?** from the audit trail
+- CPU, memory and cost per day in ReleaseBinding **CodeLens**; a right-sizing **Quick Fix** on resource requests and limits
+- **Deploy health**: five minutes after a deploy, errors and latency compared with before
+- Trace IDs in log output open the trace
+
+### GitOps
+
+- Drift badges in the **Explorer**, a **gutter diff** against the cluster, and an **OpenChoreo Cluster** list of drifted files in Source Control
+- **Explain this Drift** hands the repository-to-cluster diff and the owner to chat
+
+### Editing
+
+- **Visual editors**: a DeploymentPipeline promotion graph, and a Component's parameters as its type's form; both edit the YAML in place and keep comments
+- **Runbooks**: `.ocnb` notebooks with occ and OpenChoreo API cells
+- **Ctrl+T** finds cluster and repository resources by name
+- **Show Call Hierarchy**: who uses a type, a component or a pipeline, and what it uses
+- **Drop** a source folder to scaffold a Component and Workload; **paste** a `docker run` command or a Deployment as a Workload
+- Links from `kind` to the API reference, images to their registry, git URLs to the repository; a YAML **status item** with the schema version and language server
+- Completions use the server's resolved schema for types with `$ref`s (1.4)
+
+### VS Code integration
+
+- **vscode:// links** open a resource, a run's logs, runtime logs or Clone Source; **Copy Link** in the sidebar
+- **occ tasks** in Run Task and `tasks.json`, with errors in Problems
+- **Terminal**: `kind/name` in output are links; occ/kubectl commands refresh the sidebar and deployments started there are followed
+- **Open Locally**: `kubectl port-forward` to a binding's Service, opened through VS Code
+- **OpenChoreo account** in the Accounts menu; the language server starts again after a new login
+
+### Chat tools
+
+- `#openchoreoFollowDeployment`, `#openchoreoLogs` and `#openchoreoPreviewForm`; the agents use them
+
 ## 0.7.0 — 2026-12-01
 
 Follow your work to the end, preview what developers see in the portal, and Argo CD in the GitOps view.

@@ -44,6 +44,10 @@ The extension integrates directly with the **occ CLI** for authentication — it
 4. **Periodic refresh** — a background timer checks token freshness every 4 minutes to ensure tokens stay valid for MCP and API calls
 5. **Config file watching** — the extension polls `~/.openchoreo/config` every 5 seconds for changes. When the CLI updates tokens (e.g., after `occ login`), the extension auto-detects the change
 
+### OpenChoreo Account
+
+The occ login also shows as an **OpenChoreo** account in VS Code's Accounts menu (sign out there), and other extensions can ask for it with `vscode.authentication.getSession('openchoreo', [])`. The occ config stays the source of truth. When you log in again after logging out, the language server starts again by itself.
+
 ### Shared Token State
 
 The extension and occ CLI share the same config file (`~/.openchoreo/config`). This means:
@@ -145,6 +149,15 @@ The Project scaffold includes the `spec.type` project type reference that OpenCh
 
 ▶ [From source to manifests](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/scaffold-from-source.mp4)
 
+**Drop and paste**:
+
+- Drop a source folder (or a file in it) from the Explorer into a YAML editor (hold Shift while dropping): Component and Workload documents for it, from the same detection
+- Paste a `docker run …` command, or a Kubernetes Deployment, StatefulSet, Job or Pod, as an OpenChoreo **Workload** (**Paste As…** → *Paste as OpenChoreo Workload*): image, environment variables, ports as endpoints, command and arguments
+
+![A docker run command pasted as an OpenChoreo Workload](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/paste-as-workload.png)
+
+▶ [Paste as Workload](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/paste-as-workload.mp4)
+
 ### Create Namespace
 
 The namespace selector includes a **"Create New Namespace..."** option at the bottom. Enter a name, and it creates the namespace via the API and switches to it automatically.
@@ -209,11 +222,38 @@ Work against a real environment without leaving the editor:
 - **Open Shell** — right-click a Component or one of its deployed environments → an interactive shell in a running pod (`occ component exec`)
 - **View Runtime Logs** — right-click a Component or one of its environments → choose a window (15 minutes to 24 hours) and an optional text filter; logs are read from the environment's observability plane and shown in an Output channel with pod and level. Works wherever the environment's data plane has an observability plane with an observer
 - **Follow Runtime Logs** — the same logs, live: the last five minutes first, then new lines as they arrive (the observer is asked for newer lines every few seconds; each line is written once). Also **Follow live** in View Runtime Logs' window picker. Stop from the status bar item or **Stop Following Runtime Logs**
+- **Open Locally (Port Forward)** — right-click a component or one of its environments: the extension finds the Service its binding rendered on the data plane, runs `kubectl port-forward` to it, and opens the port through VS Code (so it also works in Remote and Codespaces). Stop from the status bar. Needs kubectl access to the data plane (`openchoreo.dataPlane.kubeContext` picks the context)
 - **Run Now** — right-click a deployed environment of a scheduled-task (cronjob) component to start a one-off Job from its schedule
 
 ![Debug Against Environment: the debugger stops in local code with the environment's dependency URLs in its environment](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/gifs/debug-against-env.gif)
 
 ▶ [Debug against an environment](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/debug-against-env.mp4) · [Run locally](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/run-locally.mp4) · [Open a shell](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/open-shell.mp4) · [Runtime logs](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/runtime-logs.mp4)
+
+### Terminal
+
+- **Resource links**: `kind/name` in terminal output (`componentrelease/api-20261201-1`, `releasebinding.openchoreo.dev/api-dev configured`) opens the resource; a workflow run offers its logs
+- **Commands you run count too**: after an `occ` or `kubectl` command that changes OpenChoreo resources, the sidebar refreshes. `occ apply -f`/`kubectl apply -f` of ReleaseBindings or WorkflowRuns, `occ component deploy` and `occ component workflow run` are followed like actions from the editor, with the same notifications. Needs terminal shell integration (VS Code 1.93+); turn off with `openchoreo.terminal.followCommands`
+
+### Tasks
+
+**Terminal → Run Task… → openchoreo** lists occ as tasks: **generate releases** and **promote to `<environment>`** in the GitOps repository (file-system mode; errors show in the Problems panel on the component's file), **build** and **deploy** for linked components, and **apply current file**. Use them in `tasks.json` too:
+
+```json
+{ "type": "openchoreo", "action": "promote", "environment": "staging", "project": "shop" }
+```
+
+### Links into VS Code
+
+`vscode://KavithLokuhewage.openchoreo-unofficial/<action>?…` links open things in the editor, from the portal, a chat message or a teammate:
+
+| Link | Opens |
+|---|---|
+| `/open?kind=Component&name=api&namespace=default` | the resource's YAML |
+| `/logs?namespace=default&name=<run>` | a workflow run's logs |
+| `/runtime-logs?namespace=default&project=shop&component=api` | the component's runtime logs, live |
+| `/clone?namespace=default&project=shop&component=api` | Clone Source |
+
+**Copy Link** (right-click in the sidebar) makes one, for the editor you use (`vscode://`, `cursor://`, …).
 
 ### Linked Components
 
@@ -253,6 +293,9 @@ If you manage OpenChoreo resources from a Git repository synced by Flux, Argo CD
 
 ▶ [Argo CD in the GitOps view](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/argocd-status.mp4)
 
+- **Drift in the Explorer** — repository files whose resources differ from the cluster (`≠`), aren't on it yet (`+`), or that Argo CD sees out of sync (`A`) are marked in the file tree. Checks run in the background after login and when you edit (`openchoreo.gitops.explorerDecorations`)
+- **Gutter diff against the cluster** — a second quick diff next to git's: the editor gutter shows what a GitOps file changes compared with the live resources, as you type. The Source Control view gets an **OpenChoreo Cluster** entry listing the files that differ (click one to compare). Turn off with `openchoreo.gitops.clusterQuickDiff`
+- **Explain this Drift** — on a differing resource in the GitOps view, or in a Compare with Cluster diff: chat gets the repository-to-cluster diff and the resource's owner (Flux, Argo CD), and explains why they differ, which side to keep and how to reconcile
 - **Generate Releases in Repository…** and **Promote in Repository…** — run `occ componentrelease generate` / `occ releasebinding generate` in file-system mode for all components, a project or one component, write the ComponentReleases or ReleaseBindings into the repository, then **Commit on a New Branch** and **Push and Open Pull Request** (through the GitHub Pull Requests extension when installed, else the host's compare page). Promotion takes each component's release from the previous environment in the pipeline, as the OpenChoreo bulk-promote workflow does
 - **Go to Definition** on references — a Component's `componentType`, `traits` and `workflow`, `owner.projectName`/`componentName`, a binding's `environment` and `releaseName`, a Project's `deploymentPipelineRef` and type, pipeline environments, and plane references jump to the file that declares the target, or open it from the cluster. Reference validation also accepts resources declared in the repository that aren't synced yet
 
@@ -284,6 +327,22 @@ A release line is a named series of releases of one component, next to its impli
 ![Completing a backend's fields inside an EndpointType template](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/openchoreo-14-yaml.png)
 
 ▶ [OpenChoreo 1.4 YAML](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/openchoreo-14-yaml.mp4)
+
+### Observability (OpenChoreo 1.4)
+
+From the observability plane's observer, with your login. Right-click a component, an environment or a project:
+
+- **Show Metrics** — CPU and memory against requests and limits, requests and errors, p50/p90/p99 latency and network, for 15 minutes to 7 days; refreshes every minute
+- **Show Traces** — recent traces with duration and errors; pick one for its span waterfall (hover a span for its attributes). Trace IDs in log output (`trace_id=…`, `traceparent: 00-…`) are links to the trace
+- **Show Runtime Topology** — who calls whom in the project, from real traffic, with request counts, error rates and p90 latency
+- **Show Incidents** — incidents with their status; **Ask the SRE Agent** hands one to chat with what the `openchoreo-sre` and `openchoreo-obs` tools need, or follow its logs and metrics. Components with active incidents get a badge in the sidebar, and a new incident shows a message (`openchoreo.notifications.incidents`)
+- **Show Cost** — CPU and memory cost per component and environment, efficiency, and right-sizing from the FinOps adapter. On a `cpu:` or `memory:` request or limit in a ReleaseBinding, a **Quick Fix** sets the recommended value and says what it saves
+- **Show Delivery Insights (DORA)** — deployment frequency, lead time, change failure rate and time to restore, with their classification and trend
+- **Who Changed This?** — the audit trail of a resource: who changed it, when, how, and whether it worked (sidebar, or the editor title of a live resource)
+- **CodeLens** above ReleaseBindings: CPU and memory of the last 15 minutes and the cost per day (`openchoreo.codeLens.observability`)
+- **Deploy health** — five minutes after a followed deployment is ready, its error rate and p90 latency are compared with the half hour before, and you're told if it got worse (`openchoreo.notifications.deploymentHealth`)
+
+The observer is found per environment (or set `openchoreo.mcp.observerUrl`). Before 1.4 these commands are hidden.
 
 ### Generate Release
 
@@ -339,7 +398,7 @@ The Release Bindings section under each component shows the full deployment pipe
 
 ### Intelligent Completions
 
-The built-in language server provides context-aware completions across multiple dimensions:
+The built-in language server provides context-aware completions across multiple dimensions. Type schemas come from the cluster; for types whose schema uses `$ref`/`$defs`, the server's resolved copy is used (OpenChoreo 1.4):
 
 ![Writing a Component: schema keys, then component types and traits offered from the live cluster](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/gifs/smart-completions.gif)
 
@@ -514,6 +573,38 @@ Above resources in YAML files (with a session):
 
 Turn them off with `openchoreo.codeLens`. The portal is the control plane URL without `api.` unless `openchoreo.portalUrl` says otherwise.
 
+### Who Uses What (Call Hierarchy)
+
+**Show Call Hierarchy** (Shift+Alt+H) on a resource or a reference: **incoming** lists what uses it (the Components built from a ComponentType, the bindings and releases of a Component, the Projects on a pipeline), **outgoing** what it uses (a Component's type, traits, workflow and project; a binding's environment and release). Items open the repository file that declares them, else the cluster's copy.
+
+### Links and Status in YAML
+
+- `kind:` links to the kind's API reference on openchoreo.dev; container images link to their registry page (Docker Hub, GitHub, Quay, Google); SSH and scheme-less git URLs to the repository
+- The **`{}` status item** for YAML files shows which OpenChoreo version files are checked against, which language server checks them and the session; click it to pick the schema version
+
+### Search (Go to Symbol in Workspace)
+
+**Ctrl+T** / **Cmd+T** finds OpenChoreo resources by name: projects, components, environments, types, traits, workflows, bindings on the cluster (current namespace and cluster-scoped), and every resource the workspace's GitOps repository declares.
+
+![Ctrl+T finds the autoscaler traits a repository declares](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/symbol-search.png)
+
+### Visual Editors
+
+**Open Visual Editor** (editor title button, or **Open With…**):
+
+- **DeploymentPipeline** — the promotion graph; add and remove promotion paths, written to the YAML (comments kept)
+- **Component** — the parameters as its component type's form (the type from the repository, else the cluster); a change writes only the keys you changed, keeping comments
+
+![The pipeline editor after adding development → qa](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/pipeline-editor.png)
+
+▶ [Pipeline editor](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/pipeline-editor.mp4) · [Component editor](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/component-editor.mp4)
+
+### Runbooks
+
+`.ocnb` notebooks for on-call steps and onboarding guides that run (**OpenChoreo: New Runbook**). Markdown cells explain; **Shell Script** cells run `occ` commands with your login (only occ, one command per line, no pipes); **OpenChoreo API** cells call the API (`GET /api/v1/namespaces/${namespace}/components`, with an optional JSON or YAML body; anything but GET asks first). `${namespace}` and `${project}` come from the occ context. Outputs aren't saved unless `openchoreo.runbooks.saveOutputs` is on.
+
+![A runbook cell ran occ version](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/runbook.png)
+
 ### Kubernetes Resources in Templates
 
 Inside `template:` (ComponentTypes, Traits' `creates`, ResourceTypes, ProjectTypes) and Workflows' `runTemplate`, completions and hovers follow the Kubernetes schema of the template's `apiVersion` and `kind`, and offer the known kinds before one is set: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, ServiceAccount, Namespace, PersistentVolumeClaim, HorizontalPodAutoscaler, PodDisruptionBudget, NetworkPolicy, Ingress, and the CRDs OpenChoreo installs: ExternalSecret and Password (External Secrets), HTTPRoute and GRPCRoute (Gateway API), and Argo Workflow. A resource's `status` is never offered.
@@ -573,6 +664,9 @@ The control plane offers more than 128 tools when every toolset is on, and chat 
 | Scaffold OpenChoreo Resource | `#openchoreoScaffold` | Starter YAML for a kind, matching the server's version |
 | Generate Releases in Repository | `#openchoreoGenerateReleases` | In a GitOps repository, writes ComponentReleases for all components, a project or one component (`occ componentrelease generate`, file-system mode) |
 | Promote in Repository | `#openchoreoPromoteInRepository` | In a GitOps repository, writes the ReleaseBindings that promote releases to an environment (`occ releasebinding generate`) |
+| Follow OpenChoreo Deployment | `#openchoreoFollowDeployment` | Waits until a component is ready in an environment, or reports why its deployment is stuck |
+| Query OpenChoreo Runtime Logs | `#openchoreoLogs` | A component's runtime logs from the observer, with the editor's login |
+| Preview OpenChoreo Portal Form | `#openchoreoPreviewForm` | The portal form a type's schema produces, as text an agent can check |
 
 The two GitOps tools ask before they run, write files only (nothing is committed, pushed or applied), and report the files, releases left unchanged, and errors. The OpenChoreo agents use them in GitOps repositories instead of changing the cluster through MCP.
 
@@ -644,8 +738,16 @@ View diagnostic information in **Output > OpenChoreo**:
 | `openchoreo.builds.followAfterPush` | `true` | After pushing a linked component's branch, follow its auto-build in the status bar (or offer a build) |
 | `openchoreo.notifications.builds` | `true` | Follow builds you start from the editor in the status bar, with a message when they end |
 | `openchoreo.notifications.deployments` | `true` | Follow a ReleaseBinding after you deploy, promote or roll back, with a message when it is ready or stuck |
+| `openchoreo.notifications.incidents` | `true` | Badge components with active incidents and announce new ones (1.4 observer) |
+| `openchoreo.notifications.deploymentHealth` | `true` | Compare errors and latency five minutes after a deploy with before it (1.4 observer) |
+| `openchoreo.codeLens.observability` | `true` | CPU, memory and cost per day above ReleaseBindings (1.4 observer) |
+| `openchoreo.terminal.followCommands` | `true` | Refresh and follow builds and deployments after occ/kubectl commands in the terminal |
+| `openchoreo.dataPlane.kubeContext` | `""` | kubeconfig context of the data plane for **Open Locally** |
+| `openchoreo.runbooks.saveOutputs` | `false` | Save cell outputs in `.ocnb` runbooks |
 | `openchoreo.localDev.keepTunnelsOpen` | `false` | Keep a debug session's `occ remote` tunnels open after it ends |
 | `openchoreo.gitops.mode` | `detect` | Which resources are GitOps-managed: those with Flux or Argo CD markers (`detect`), every resource (`all`), or none (`off`) |
+| `openchoreo.gitops.explorerDecorations` | `true` | Mark drifted GitOps files in the Explorer |
+| `openchoreo.gitops.clusterQuickDiff` | `true` | Gutter diff against the cluster and the Source Control list of drifted files |
 | `openchoreo.gitops.argocd.enabled` | `true` | Show Argo CD Applications that deploy OpenChoreo resources in the GitOps view |
 | `openchoreo.gitops.argocd.server` | `""` | Argo CD server URL; when set, Applications are read through its API (token: **Set Argo CD Token**) instead of `kubectl` |
 | `openchoreo.gitops.argocd.kubeContext` | `""` | kubeconfig context for reading Applications with `kubectl`; empty uses the current one |
@@ -722,6 +824,15 @@ AuthzRole, AuthzRoleBinding (in Namespace Resources), ClusterAuthzRole, ClusterA
 | `Argo CD: Sync` / `Argo CD: Open in Argo CD` | Sync an Application, or open it in the Argo CD UI (GitOps view) |
 | `OpenChoreo: Refresh Argo CD Status` | Read the Argo CD Applications again (GitOps view) |
 | `OpenChoreo: Set Argo CD Token` | Save an Argo CD API token in VS Code's secret storage |
+| `OpenChoreo: Show Metrics` / `Show Traces` / `Show Runtime Topology` / `Show Incidents` / `Show Cost` / `Show Delivery Insights (DORA)` | Observability panels from the 1.4 observer (tree context menu) |
+| `OpenChoreo: Open Trace…` | A trace's span waterfall by ID |
+| `OpenChoreo: Who Changed This?` | The audit trail of a resource (tree context menu, editor title) |
+| `OpenChoreo: Open Locally (Port Forward)` / `Stop Port Forward` | kubectl port-forward to a binding's Service (tree context menu) |
+| `OpenChoreo: Copy Link` | A vscode:// link to the resource (tree context menu) |
+| `OpenChoreo: Explain this Drift` | Hand the repository-vs-cluster diff to chat (GitOps view, diff editor) |
+| `OpenChoreo: Open Visual Editor` | The pipeline graph or Component form editor (editor title) |
+| `OpenChoreo: New Runbook` | A new `.ocnb` runbook |
+| `OpenChoreo: Select Schema Version` | Check YAML against 1.3 or 1.4 (YAML status item) |
 | `OpenChoreo: Report Issue…` | Open VS Code's issue reporter with the versions and the recent log, secrets removed (sidebar menu) |
 | `OpenChoreo: Restart Language Server` | Pick the language server again and restart it, e.g. after changing `openchoreo.cliPath` or logging in |
 | `OpenChoreo: Run Pre/Post-Render Validation` | Render the current project with occ lsp and report problems (editor title; needs `occ lsp`) |
