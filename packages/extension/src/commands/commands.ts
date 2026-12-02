@@ -49,6 +49,7 @@ import { updateTerminalPath } from '../cli/terminalPath';
 import { openChat } from '../ai/chatHandoffs';
 import type { OccCliDetector } from '../auth/occCliDetector';
 import { occEnv } from '../cli/cliPath';
+import { promptLogin, showActionError } from '../auth/sessionPrompt';
 
 /**
  * Run `occ logout` as a one-shot child process. Resolves on exit code 0,
@@ -356,9 +357,7 @@ export function registerCommands(
           }
           await vscode.window.showTextDocument(doc);
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to open definition: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to open definition', error);
         }
       },
     ),
@@ -383,9 +382,7 @@ export function registerCommands(
           }
           await vscode.window.showTextDocument(doc);
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to open resource: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to open resource', error);
         }
       },
     ),
@@ -462,9 +459,7 @@ export function registerCommands(
           );
           resourceExplorer.refresh();
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to generate release: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to generate release', error);
         }
       },
     ),
@@ -480,7 +475,7 @@ export function registerCommands(
 
         try {
           const client = await apiClientManager.getClient();
-          if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+          if (!client) { void promptLogin(); return; }
 
           const targets = (node.extra.promotionTargets ?? '').split(',').filter(Boolean);
           if (targets.length === 0) {
@@ -517,9 +512,7 @@ export function registerCommands(
             releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to promote: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to promote', error);
         }
       },
     ),
@@ -535,7 +528,7 @@ export function registerCommands(
 
         try {
           const client = await apiClientManager.getClient();
-          if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+          if (!client) { void promptLogin(); return; }
 
           // Fetch available releases for this component
           const { data } = await client.GET(
@@ -574,9 +567,7 @@ export function registerCommands(
             releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to prepare deployment: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to prepare deployment', error);
         }
       },
     ),
@@ -592,7 +583,7 @@ export function registerCommands(
 
         try {
           const client = await apiClientManager.getClient();
-          if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+          if (!client) { void promptLogin(); return; }
 
           // Fetch environments from pipeline
           const { data: projectData } = await client.GET(
@@ -642,9 +633,7 @@ export function registerCommands(
             releaseLine: node.extra?.releaseLine,
           });
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to prepare deployment: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to prepare deployment', error);
         }
       },
     ),
@@ -659,7 +648,7 @@ export function registerCommands(
         if (!node?.namespace || !node?.component) return;
         try {
           const client = await apiClientManager.getClient();
-          if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+          if (!client) { void promptLogin(); return; }
           const current = node.type === 'component-release' ? node.resourceName : node.extra?.releaseName;
           if (!current) { vscode.window.showWarningMessage('No release to compare.'); return; }
           const [releases, bindings] = await Promise.all([
@@ -697,9 +686,7 @@ export function registerCommands(
             { preview: true },
           );
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to compare releases: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to compare releases', error);
         }
       },
     ),
@@ -714,7 +701,7 @@ export function registerCommands(
         if (!node?.namespace || !node?.component || !node?.extra?.environment) return;
         try {
           const client = await apiClientManager.getClient();
-          if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+          if (!client) { void promptLogin(); return; }
           const current = node.extra.releaseName;
           const releases = (await listComponentReleases(client, node.namespace, node.component, node.extra.releaseLine ?? MAIN_LINE)).filter((r) => r.name !== current);
           if (releases.length === 0) {
@@ -740,9 +727,7 @@ export function registerCommands(
             releaseLine: node.extra.releaseLine,
           });
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to roll back: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to roll back', error);
         }
       },
     ),
@@ -767,7 +752,7 @@ export function registerCommands(
         await vscode.languages.setTextDocumentLanguage(doc, 'yaml');
         await vscode.window.showTextDocument(doc, { preview: true });
       } catch (error) {
-        vscode.window.showErrorMessage(`Failed to load the rendered resources: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        showActionError('Failed to load the rendered resources', error);
       }
     }),
     vscode.commands.registerCommand('openchoreo.compareRendered', async (arg: unknown) => {
@@ -775,7 +760,7 @@ export function registerCommands(
       if (!node?.namespace || !node.resourceName || !node.component) return;
       try {
         const client = await apiClientManager.getClient();
-        if (!client) { vscode.window.showWarningMessage('Not authenticated.'); return; }
+        if (!client) { void promptLogin(); return; }
         const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/releasebindings', {
           params: { path: { namespaceName: node.namespace }, query: { component: node.component } },
         });
@@ -798,7 +783,7 @@ export function registerCommands(
         await vscode.commands.executeCommand('vscode.diff', left, right,
           `Rendered: ${node.extra?.environment ?? node.resourceName} ↔ ${picked.label}`, { preview: true });
       } catch (error) {
-        vscode.window.showErrorMessage(`Failed to compare the rendered resources: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        showActionError('Failed to compare the rendered resources', error);
       }
     }),
   );
@@ -847,7 +832,7 @@ export function registerCommands(
         try {
           const client = await apiClientManager.getClient();
           if (!client) {
-            vscode.window.showWarningMessage('Not authenticated.');
+            void promptLogin();
             return;
           }
 
@@ -895,9 +880,7 @@ export function registerCommands(
           // Status bar progress and a message when it ends
           void vscode.commands.executeCommand('openchoreo.followActivity', { kind: 'WorkflowRun', ...run });
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to trigger build: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to trigger build', error);
         }
       },
     ),
@@ -914,7 +897,7 @@ export function registerCommands(
         try {
           const client = await apiClientManager.getClient();
           if (!client) {
-            vscode.window.showWarningMessage('Not authenticated.');
+            void promptLogin();
             return;
           }
 
@@ -957,9 +940,7 @@ export function registerCommands(
           const scaffold = stringify(runObj, { lineWidth: 0 });
           openScaffold('WorkflowRun', fsProvider, ns, undefined, scaffold);
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to prepare build: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to prepare build', error);
         }
       },
     ),
@@ -1187,9 +1168,7 @@ spec:
           // Cluster-scoped kinds live in the third section, which has no explorer here.
           sidebarProvider?.refreshAll();
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to delete ${node.type} '${displayName}': ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError(`Failed to delete ${node.type} '${displayName}'`, error);
         }
       },
     ),
@@ -1244,9 +1223,7 @@ spec:
         try {
           const client = await apiClientManager.getClient();
           if (!client) {
-            vscode.window.showErrorMessage(
-              'Not authenticated. Run "occ login" first.',
-            );
+            void promptLogin();
             return;
           }
 
@@ -1304,9 +1281,7 @@ spec:
           resourceExplorer.refresh();
           infrastructureExplorer.refresh();
         } catch (error) {
-          vscode.window.showErrorMessage(
-            `Failed to apply resource: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+          showActionError('Failed to apply resource', error);
         }
       },
     ),

@@ -21,6 +21,7 @@ export class EventEmitter<T> {
 
 export const window = {
   createOutputChannel: () => ({ appendLine: () => {}, show: () => {}, dispose: () => {} }),
+  onDidChangeWindowState: (_listener: (e: { focused: boolean }) => void) => ({ dispose: () => {} }),
 };
 
 export const workspace = {

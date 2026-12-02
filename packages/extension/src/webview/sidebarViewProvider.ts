@@ -25,6 +25,9 @@ const ALLOWED_EXTERNAL_HOSTS = new Set(['openchoreo.dev', 'github.com']);
 
 const SECTIONS: readonly TreeSection[] = ['projects', 'infrastructure', 'cluster'];
 
+/** Away from the window this long, the tree reloads when the user comes back. */
+const IDLE_REFRESH_MS = 5 * 60_000;
+
 /** Build a local ID segment for a node. */
 function localNodeId(node: ResourceNodeData): string {
   const parts: string[] = [node.type];
@@ -66,6 +69,23 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
       authProvider.onDidChangeSession(() => {
         this.sendAuthState();
         this.refreshAll();
+      }),
+    );
+    // Coming back to the window: show a session that expired meanwhile, and
+    // reload a tree that sat idle a while (both without switching views).
+    let leftAt: number | undefined;
+    this.disposables.push(
+      vscode.window.onDidChangeWindowState((state) => {
+        if (!state.focused) {
+          leftAt ??= Date.now();
+          return;
+        }
+        const away = leftAt === undefined ? 0 : Date.now() - leftAt;
+        leftAt = undefined;
+        void authProvider.checkSession().then((changed) => {
+          // A changed session already refreshed everything.
+          if (!changed && away >= IDLE_REFRESH_MS) this.refreshAll();
+        });
       }),
     );
     // Any explorer refresh (refresh commands, auto-refresh, saves, actions
@@ -241,12 +261,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
       status = 'login-failed';
     } else if (!session) {
       status = 'no-session';
+    } else if (this.authProvider.isExpired()) {
+      status = 'session-expired';
     } else {
       status = 'connected';
     }
 
     const state: AuthState = {
-      connected: !!session,
+      connected: status === 'connected',
       status,
       namespace: contextInfo?.namespace,
       contextName: contextInfo?.contextName,

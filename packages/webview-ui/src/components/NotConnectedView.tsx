@@ -30,8 +30,12 @@ export function NotConnectedView({
     <div class="sidebar">
       <div class="onboarding">
         {status === 'no-cli' && <NoCliPanel openExternal={openExternal} />}
-        {status === 'no-session' && (
-          <NoSessionPanel cliVersion={cliVersion} cliVersionDetails={cliVersionDetails} />
+        {(status === 'no-session' || status === 'session-expired') && (
+          <NoSessionPanel
+            expired={status === 'session-expired'}
+            cliVersion={cliVersion}
+            cliVersionDetails={cliVersionDetails}
+          />
         )}
         {status === 'logging-in' && <LoggingInPanel />}
         {status === 'login-failed' && <LoginFailedPanel loginError={loginError} openExternal={openExternal} />}
@@ -78,19 +82,22 @@ function NoCliPanel({ openExternal }: { openExternal: (url: string) => void }) {
 }
 
 function NoSessionPanel({
+  expired,
   cliVersion,
   cliVersionDetails,
 }: {
+  expired?: boolean;
   cliVersion?: string;
   cliVersionDetails?: string;
 }) {
   return (
     <div class="onboarding-panel">
       <i class="codicon codicon-key onboarding-icon" />
-      <h3 class="onboarding-title">Not logged in</h3>
+      <h3 class="onboarding-title">{expired ? 'Session expired' : 'Not logged in'}</h3>
       <p class="onboarding-body">
-        Log in to your OpenChoreo control plane to browse projects,
-        components, and cluster resources.
+        {expired
+          ? 'Your OpenChoreo session has expired. Log in again to continue.'
+          : 'Log in to your OpenChoreo control plane to browse projects, components, and cluster resources.'}
       </p>
       <button
         class="vscode-button vscode-button-primary"

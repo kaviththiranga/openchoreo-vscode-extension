@@ -4,6 +4,8 @@
 
 - Fix: references were checked against the occ context's namespace even in files for another namespace, so a GitOps repository with several namespaces got false "not found" warnings (an Environment in a pipeline, a pipeline in a Project). Each document is now checked in its own `metadata.namespace`; resources the repository declares for that namespace, and those declared in the same file, count too. The warning names the namespace, and cluster-scoped kinds still get checked everywhere. Completions and hovers follow the same rule
 - Fix: the observability menus (Show Metrics, Cost, Traces, …) could stay hidden on OpenChoreo 1.4, because the server version was read before the menus listened for it
+- Fix: when the session expired while the window sat idle, the sidebar kept its old tree until you switched views. The session is now checked every minute and when the window gets focus again: an expired session shows **Session expired** with a login button, and a tree left idle for 5 minutes reloads
+- Fix: an action that failed because the session expired (opening a resource, deploying, building, …) showed a long error. It now says the session expired, with a **Log In** button; the API rejecting the token (401) does the same
 
 ## 0.8.0 — 2026-12-02
 

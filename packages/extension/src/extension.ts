@@ -11,6 +11,7 @@ import {
   ErrorAction,
 } from 'vscode-languageclient/node';
 import { OccConfigAuthProvider } from './auth/authProvider';
+import { registerSessionPrompt } from './auth/sessionPrompt';
 import { OccCliDetector } from './auth/occCliDetector';
 import { LoginRunner } from './auth/loginRunner';
 import { setVersionGate } from './kinds/registry';
@@ -96,6 +97,7 @@ export async function activate(
 
   // Initialize authentication provider (reads occ CLI session)
   const authProvider = new OccConfigAuthProvider(context);
+  registerSessionPrompt(authProvider);
   context.subscriptions.push(authProvider);
   setResourceContextId(resourceContextId(authProvider.getContextInfo()));
 

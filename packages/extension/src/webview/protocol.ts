@@ -24,6 +24,7 @@ export type ConnectionStatus =
   | 'connected'
   | 'no-cli'
   | 'no-session'
+  | 'session-expired'
   | 'logging-in'
   | 'login-failed';
 

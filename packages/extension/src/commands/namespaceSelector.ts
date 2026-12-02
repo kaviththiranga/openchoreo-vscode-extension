@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import type { OccConfigAuthProvider } from '../auth/authProvider';
 import type { ApiClientManager } from '../api/apiClient';
 import { log } from '../logging/logger';
+import { promptLogin } from '../auth/sessionPrompt';
 
 const CREATE_NS_LABEL = '$(add) Create New Namespace...';
 
@@ -24,9 +25,7 @@ export function registerNamespaceSelector(
         try {
           const client = await apiClientManager.getClient();
           if (!client) {
-            vscode.window.showWarningMessage(
-              'Not authenticated. Run "occ login" first.',
-            );
+            void promptLogin();
             return;
           }
 

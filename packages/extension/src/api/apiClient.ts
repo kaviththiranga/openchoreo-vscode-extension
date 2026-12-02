@@ -3,6 +3,7 @@
 
 import { createOpenChoreoApiClient } from '@openchoreo/openchoreo-client-node';
 import type { OccConfigAuthProvider } from '../auth/authProvider';
+import { promptLogin } from '../auth/sessionPrompt';
 import { log } from '../logging/logger';
 import { paginatedFetch } from './paginatedFetch';
 
@@ -57,7 +58,7 @@ export class ApiClientManager {
       `Creating API client for ${baseUrl} (auth: ${session.securityEnabled ? 'bearer' : 'disabled'})`,
     );
     // List calls read `items` only; follow the API's pages so they see everything.
-    this.client = createOpenChoreoApiClient({ baseUrl, token, fetchApi: paginatedFetch() });
+    this.client = createOpenChoreoApiClient({ baseUrl, token, fetchApi: paginatedFetch(token ? loginOn401 : fetch) });
     this.clientBaseUrl = baseUrl;
     this.clientToken = cacheKey;
     return this.client;
@@ -69,3 +70,10 @@ export class ApiClientManager {
     this.clientToken = undefined;
   }
 }
+
+/** fetch that asks the user to log in again when the API rejects the token. */
+const loginOn401: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  if (response.status === 401) void promptLogin();
+  return response;
+};

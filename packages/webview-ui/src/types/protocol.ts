@@ -15,6 +15,7 @@ export type TreeSection = 'projects' | 'infrastructure' | 'cluster';
  * - connected:    occ session is valid, show the tree view
  * - no-cli:       occ CLI binary not found on $PATH
  * - no-session:   occ installed but no valid session in ~/.openchoreo/config
+ * - session-expired: logged in, but the token expired and could not be refreshed
  * - logging-in:   an `occ login` child process is currently running
  * - login-failed: the last login attempt exited with a non-zero status
  */
@@ -22,6 +23,7 @@ export type ConnectionStatus =
   | 'connected'
   | 'no-cli'
   | 'no-session'
+  | 'session-expired'
   | 'logging-in'
   | 'login-failed';
 

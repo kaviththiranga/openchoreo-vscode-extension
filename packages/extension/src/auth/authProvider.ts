@@ -138,6 +138,13 @@ export class OccConfigAuthProvider implements vscode.Disposable {
         dispose: () => clearInterval(interval),
       });
     }
+
+    // A token expires without the config changing: check it every minute so the
+    // sidebar and the status bar show the expired session, not stale data.
+    const sessionCheck = setInterval(() => {
+      if (!this.isExpired()) void this.getToken();
+    }, 60_000);
+    this.context.subscriptions.push({ dispose: () => clearInterval(sessionCheck) });
   }
 
   /**
@@ -308,13 +315,40 @@ export class OccConfigAuthProvider implements vscode.Disposable {
       this.refreshing ??= this.refreshWithRetry(session).finally(() => {
         this.refreshing = undefined;
       });
-      return this.refreshing;
+      const token = await this.refreshing;
+      this.setExpiredToken(token ? undefined : session.token);
+      return token;
     }
 
     return session.token;
   }
 
   private refreshing: Promise<string | undefined> | undefined;
+
+  /** The access token that expired and could not be refreshed: the session is expired while it is current. */
+  private expiredToken: string | undefined;
+
+  /** Whether the session's token expired and could not be refreshed (a new login clears it). */
+  isExpired(): boolean {
+    const session = this.getSession();
+    return !!session?.securityEnabled && session.token === this.expiredToken;
+  }
+
+  /**
+   * Checks the token now, refreshing it when it expired. Returns whether the
+   * session changed (expired, or came back); onDidChangeSession has then fired.
+   */
+  async checkSession(): Promise<boolean> {
+    const expired = this.isExpired();
+    await this.getToken();
+    return expired !== this.isExpired();
+  }
+
+  private setExpiredToken(token: string | undefined): void {
+    if (token === this.expiredToken) return;
+    this.expiredToken = token;
+    this.onDidChangeSessionEmitter.fire();
+  }
 
   private async refreshWithRetry(session: AuthSession): Promise<string | undefined> {
     log.info('Token expired, attempting refresh...');

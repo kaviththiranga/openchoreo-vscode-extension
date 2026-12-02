@@ -10,6 +10,7 @@ import { crdToYaml } from '../services/yamlService';
 import { kindSpec, kindSpecForNode, resourceKey } from '../kinds/registry';
 import { buildPutRequest, buildPostRequest, fetchResource } from '../services/apiRoutes';
 import { log } from '../logging/logger';
+import { promptLogin } from '../auth/sessionPrompt';
 import { getResourceContextId } from '../services/resourceContext';
 
 export const FS_SCHEME = 'openchoreo';
@@ -185,6 +186,7 @@ export class OpenChoreoFileSystemProvider implements vscode.FileSystemProvider {
       const client = await this.apiClientManager.getClient();
       this.assertContext(uri);
       if (!client) {
+        void promptLogin();
         throw vscode.FileSystemError.Unavailable('Not authenticated. Run "occ login" first.');
       }
 
@@ -263,6 +265,7 @@ export class OpenChoreoFileSystemProvider implements vscode.FileSystemProvider {
     const client = await this.apiClientManager.getClient();
     this.assertContext(uri);
     if (!client) {
+      void promptLogin();
       throw vscode.FileSystemError.Unavailable('Not authenticated. Run "occ login" first.');
     }
 

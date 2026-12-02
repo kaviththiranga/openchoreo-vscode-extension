@@ -7,10 +7,11 @@ import { deleteResource } from './deleteResource';
 import { editAndSave } from './editAndSave';
 import { explorerTour } from './explorerTour';
 import { scaffoldFromSource } from './scaffoldFromSource';
+import { sessionExpired } from './sessionExpired';
 import { switchNamespace } from './switchNamespace';
 
 /**
  * Sidebar explorer, editing and creating resources, scaffolding from source.
  * scaffold-from-source opens its own folder, so it runs in a capture of its own.
  */
-export const exploreScenes: Scene[] = [explorerTour, switchNamespace, editAndSave, createResource, deleteResource, scaffoldFromSource];
+export const exploreScenes: Scene[] = [explorerTour, switchNamespace, editAndSave, createResource, deleteResource, sessionExpired, scaffoldFromSource];
