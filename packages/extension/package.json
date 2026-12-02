@@ -635,6 +635,53 @@
         "category": "OpenChoreo"
       },
       {
+        "command": "openchoreo.showMetrics",
+        "title": "Show Metrics",
+        "category": "OpenChoreo",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "openchoreo.showTraces",
+        "title": "Show Traces",
+        "category": "OpenChoreo",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "openchoreo.openTrace",
+        "title": "Open Trace…",
+        "category": "OpenChoreo"
+      },
+      {
+        "command": "openchoreo.showIncidents",
+        "title": "Show Incidents",
+        "category": "OpenChoreo",
+        "icon": "$(flame)"
+      },
+      {
+        "command": "openchoreo.showTopology",
+        "title": "Show Runtime Topology",
+        "category": "OpenChoreo",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "openchoreo.showCosts",
+        "title": "Show Cost",
+        "category": "OpenChoreo",
+        "icon": "$(credit-card)"
+      },
+      {
+        "command": "openchoreo.showDeliveryInsights",
+        "title": "Show Delivery Insights (DORA)",
+        "category": "OpenChoreo",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "openchoreo.whoChangedThis",
+        "title": "Who Changed This?",
+        "category": "OpenChoreo",
+        "icon": "$(person)"
+      },
+      {
         "command": "openchoreo.openLocally",
         "title": "Open Locally (Port Forward)",
         "category": "OpenChoreo",
@@ -739,6 +786,11 @@
           "command": "openchoreo.validateRendering",
           "when": "openchoreo.canValidateRendering && openchoreo.languageServer == occ",
           "group": "navigation@10"
+        },
+        {
+          "command": "openchoreo.whoChangedThis",
+          "when": "resourceScheme == openchoreo && openchoreo.observer14",
+          "group": "navigation@30"
         },
         {
           "command": "openchoreo.previewPortalForm",
@@ -940,6 +992,41 @@
           "group": "1_actions@5"
         },
         {
+          "command": "openchoreo.showMetrics",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == 'release-binding'",
+          "group": "5_observe14@1"
+        },
+        {
+          "command": "openchoreo.showTraces",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == 'release-binding'",
+          "group": "5_observe14@2"
+        },
+        {
+          "command": "openchoreo.showIncidents",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == 'release-binding' || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == project",
+          "group": "5_observe14@3"
+        },
+        {
+          "command": "openchoreo.showTopology",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == project || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == 'release-binding'",
+          "group": "5_observe14@4"
+        },
+        {
+          "command": "openchoreo.showCosts",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == project || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == 'release-binding'",
+          "group": "5_observe14@5"
+        },
+        {
+          "command": "openchoreo.showDeliveryInsights",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == project || webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType == component",
+          "group": "5_observe14@6"
+        },
+        {
+          "command": "openchoreo.whoChangedThis",
+          "when": "webviewId == openchoreo.sidebar && openchoreo.observer14 && nodeType && nodeType != 'no-connection' && nodeType != empty && nodeType != 'component-category' && nodeType != 'infra-category' && nodeType != 'resource-category' && nodeType != 'k8s-resource' && nodeType != 'k8s-pod' && nodeType != 'workflow-run-step'",
+          "group": "4_share@2"
+        },
+        {
           "command": "openchoreo.copyLink",
           "when": "webviewId == openchoreo.sidebar && nodeType && nodeType != 'no-connection' && nodeType != empty && nodeType != 'component-category' && nodeType != 'infra-category' && nodeType != 'resource-category' && nodeType != 'k8s-resource' && nodeType != 'k8s-pod' && nodeType != 'workflow-run-step'",
           "group": "4_share@1"
@@ -1051,6 +1138,38 @@
         {
           "command": "openchoreo.argocdSync",
           "when": "false"
+        },
+        {
+          "command": "openchoreo.showMetrics",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.showTraces",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.openTrace",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.showIncidents",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.showTopology",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.showCosts",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.showDeliveryInsights",
+          "when": "openchoreo.observer14"
+        },
+        {
+          "command": "openchoreo.whoChangedThis",
+          "when": "openchoreo.observer14"
         },
         {
           "command": "openchoreo.copyLink",
@@ -1243,6 +1362,21 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "After you deploy, promote or roll back, follow the ReleaseBinding in the status bar and show a message when it is ready or stuck."
+        },
+        "openchoreo.notifications.incidents": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Watch the namespace's incidents (OpenChoreo 1.4 observer): badge components with active incidents in the sidebar and show a message when a new one opens."
+        },
+        "openchoreo.notifications.deploymentHealth": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Five minutes after a followed deployment is ready, compare its error rate and p90 latency with the half hour before (OpenChoreo 1.4 observer)."
+        },
+        "openchoreo.codeLens.observability": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show CPU, memory and cost per day above ReleaseBindings (OpenChoreo 1.4 observer)."
         },
         "openchoreo.localDev.keepTunnelsOpen": {
           "type": "boolean",

@@ -46,6 +46,12 @@ import { registerOccTasks } from './tasks/occTasks';
 import { registerDropAndPaste } from './editor/dropPaste';
 import { OwnershipHierarchy } from './editor/ownership';
 import { registerPortForward } from './devloop/portForward';
+import { ObserverClient } from './observability/observerClient';
+import { registerObservabilityPanels } from './observability/panels';
+import { IncidentWatch } from './observability/incidentWatch';
+import { registerTraceLinks } from './observability/traceLinks';
+import { scheduleDeployCheck } from './observability/deployCheck';
+import { RightSizingActions } from './observability/rightSizing';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -173,6 +179,9 @@ export async function activate(
   );
 
   // Register virtual filesystem provider for resource editing
+  // The OpenChoreo observer's metrics, traces, incidents, topology, cost, DORA and audit APIs (1.4)
+  const observer = new ObserverClient(authProvider);
+
   // Builds and deployments started from the editor, followed to the end
   const activity = new ActivityFollower(apiClientManager, workflowRunService);
   context.subscriptions.push(
@@ -345,7 +354,7 @@ export async function activate(
   void vscode.commands.executeCommand('setContext', 'openchoreo.loggedIn', !!authProvider.getSession());
 
   // CodeLens above resources: deployments, builds, readiness, URLs and the portal link.
-  const codeLens = new ResourceCodeLensProvider(authProvider, apiClientManager);
+  const codeLens = new ResourceCodeLensProvider(authProvider, apiClientManager, observer);
   registerResourceCodeLens(context, codeLens);
   context.subscriptions.push(
     resourceExplorer.onDidChangeTreeData(() => codeLens.refresh()),
@@ -389,6 +398,30 @@ export async function activate(
 
   // The portal form a type's openAPIV3Schema becomes
   registerFormPreview(context, (arg) => resolveNode(arg, sidebarProvider));
+
+  // Observability panels, incidents, trace links, deploy health and right-sizing
+  const currentNamespace = () => authProvider.getContextInfo()?.namespace;
+  registerObservabilityPanels(context, { observer, apiClientManager, resolveNode: (arg) => resolveNode(arg, sidebarProvider), namespace: currentNamespace });
+  registerTraceLinks(context, currentNamespace);
+  const incidents = new IncidentWatch(observer, currentNamespace, () => !!authProvider.getSession() && serverInfo.supports(1, 4, true));
+  resourceExplorer.incidentCount = (ns, project, component) => incidents.count(ns, project, component);
+  const deployChecks = new Set<ReturnType<typeof setTimeout>>();
+  activity.afterDeploy = (target, readyAt) => {
+    const timer = scheduleDeployCheck(observer, target, readyAt);
+    if (timer) deployChecks.add(timer);
+  };
+  context.subscriptions.push(
+    incidents,
+    incidents.onDidChange(() => resourceExplorer.refresh()),
+    authProvider.onDidChangeSession(() => (authProvider.getSession() ? incidents.start() : incidents.stop())),
+    serverInfo.onDidChange(() => {
+      void vscode.commands.executeCommand('setContext', 'openchoreo.observer14', serverInfo.supports(1, 4));
+      if (authProvider.getSession()) incidents.start();
+    }),
+    { dispose: () => deployChecks.forEach(clearTimeout) },
+    vscode.languages.registerCodeActionsProvider({ language: 'yaml' }, new RightSizingActions(observer, currentNamespace), { providedCodeActionKinds: RightSizingActions.kinds }),
+  );
+  if (authProvider.getSession()) incidents.start();
 
   // Links into the editor (portal, chat, teammates), and Copy Link
   registerUriHandler(context, (arg) => resolveNode(arg, sidebarProvider));

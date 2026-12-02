@@ -100,6 +100,9 @@ export class ActivityFollower implements vscode.Disposable {
     return status;
   }
 
+  /** Called when a followed deployment is ready (e.g. to check its health a few minutes later). */
+  afterDeploy?: (target: DeploymentTarget, readyAt: Date) => void;
+
   get isDisposed(): boolean {
     return this.disposed;
   }
@@ -177,6 +180,7 @@ export class ActivityFollower implements vscode.Disposable {
       if (result.outcome === 'succeeded') {
         const release = target.releaseName ? ` (${target.releaseName})` : '';
         status.finish(`$(check) ${subject}: deployed${where}`);
+        this.afterDeploy?.(target, new Date());
         const LOGS = 'Follow Logs';
         const RESOURCES = 'Show Resources';
         const choice = await vscode.window.showInformationMessage(`${subject} is deployed${where}${release}.`, LOGS, RESOURCES);

@@ -41,6 +41,9 @@ export class ResourceExplorerProvider
     authProvider.onDidChangeSession(() => this.refresh());
   }
 
+  /** Active incidents of a component (OpenChoreo 1.4 observer), for a badge on its row. */
+  incidentCount?: (namespace: string, project: string, component: string) => number;
+
   refresh(): void {
     this.onDidChangeTreeDataEmitter.fire();
   }
@@ -273,11 +276,13 @@ export class ResourceExplorerProvider
       const hasWorkflow = !!(comp as { spec?: { workflow?: { name?: string } } })?.spec?.workflow?.name;
       let cv = isDeleting ? 'component' : this.resolveContextValue('component');
       if (hasWorkflow) cv += '_buildable';
+      const incidents = this.incidentCount?.(ns, proj, compName) ?? 0;
       children.push(markGitOps({
         label: compName,
         type: 'component',
         contextValue: cv,
-        description: isDeleting ? '(deleting)' : undefined,
+        description: isDeleting ? '(deleting)' : incidents ? `⚠ ${incidents} active incident${incidents === 1 ? '' : 's'}` : undefined,
+        ...(incidents ? { tooltip: 'Right-click → Show Incidents' } : {}),
         namespace: ns,
         project: proj,
         component: compName,

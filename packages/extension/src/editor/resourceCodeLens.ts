@@ -8,6 +8,8 @@
  * plane and is cached briefly.
  */
 import * as vscode from 'vscode';
+import { formatBytes, formatCpu, formatMoney } from '../observability/charts';
+import { average, type ObserverClient } from '../observability/observerClient';
 import { parseAllDocuments } from 'yaml';
 import type { ApiClientManager } from '../api/apiClient';
 import type { OccConfigAuthProvider } from '../auth/authProvider';
@@ -125,6 +127,16 @@ export function bindingLenses(r: DeclaredResource, namespace: string, live: Item
   ];
 }
 
+/** Live usage and cost of a binding's component (OpenChoreo 1.4 observer). */
+export function observabilityLenses(target: ResourceNodeData, usage: { cpu?: number; memory?: number } | undefined, costPerDay: number | undefined): Lens[] {
+  const out: Lens[] = [];
+  if (usage && (usage.cpu !== undefined || usage.memory !== undefined)) {
+    out.push({ title: `$(pulse) CPU ${formatCpu(usage.cpu)} · memory ${formatBytes(usage.memory)}`, tooltip: 'Average over the last 15 minutes. Show metrics', command: 'openchoreo.showMetrics', arguments: [target] });
+  }
+  if (costPerDay !== undefined) out.push({ title: `$(credit-card) ${formatMoney(costPerDay)}/day`, tooltip: 'CPU and memory cost over the last 24 hours. Show cost and right-sizing', command: 'openchoreo.showCosts', arguments: [target] });
+  return out;
+}
+
 /** The lenses of an Endpoint (OpenChoreo 1.4): its URL in each environment. */
 export function endpointLenses(bindings: Item[]): Lens[] {
   return bindings.flatMap((b) => {
@@ -160,6 +172,7 @@ export class ResourceCodeLensProvider implements vscode.CodeLensProvider, vscode
   constructor(
     private readonly authProvider: OccConfigAuthProvider,
     private readonly apiClientManager: ApiClientManager,
+    private readonly observer?: Pick<ObserverClient, 'metrics' | 'costs'>,
   ) {}
 
   /** Drop cached data and ask the editor for new lenses (after a refresh or a deploy). */
@@ -202,9 +215,34 @@ export class ResourceCodeLensProvider implements vscode.CodeLensProvider, vscode
     }
     if (r.kind === 'ReleaseBinding') {
       const bindings = r.component ? await this.list(client, '/api/v1/namespaces/{namespaceName}/releasebindings', ns, { component: r.component }) : [];
-      return bindingLenses(r, ns, bindings.find((b) => b.metadata?.name === r.name));
+      const live = bindings.find((b) => b.metadata?.name === r.name);
+      const lenses = bindingLenses(r, ns, live);
+      const environment = live?.spec?.environment as string | undefined;
+      if (live && environment && r.component && this.observer && vscode.workspace.getConfiguration('openchoreo').get<boolean>('codeLens.observability', true)) {
+        const target = node({ type: 'release-binding', label: environment, namespace: ns, project: r.project, component: r.component, resourceName: r.name, extra: { environment } });
+        const [usage, cost] = await this.observed(ns, r.project, r.component, environment);
+        lenses.push(...observabilityLenses(target, usage, cost));
+      }
+      return lenses;
     }
     return endpointLenses(await this.list(client, '/api/v1/namespaces/{namespaceName}/endpointreleasebindings', ns, { endpoint: r.name }));
+  }
+
+  /** Mean CPU and memory over 15 minutes and the cost of the last day, cached for a minute; nothing when the observer can't say. */
+  private observed(namespace: string, project: string | undefined, component: string, environment: string): Promise<[{ cpu?: number; memory?: number } | undefined, number | undefined]> {
+    const key = `observed|${namespace}|${project}|${component}|${environment}`;
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < 60_000) return hit.value as Promise<[{ cpu?: number; memory?: number } | undefined, number | undefined]>;
+    const scope = { namespace, project, component, environment };
+    const end = new Date();
+    const value = Promise.all([
+      this.observer!.metrics(scope, 'resource', new Date(end.getTime() - 15 * 60_000), end, '1m')
+        .then((m) => ({ cpu: average(m.cpuUsage), memory: average(m.memoryUsage) }), () => undefined),
+      this.observer!.costs(scope, new Date(end.getTime() - 86_400_000), end)
+        .then((items) => (items.length ? items.reduce((sum, c) => sum + c.cpuCost + c.memoryCost, 0) : undefined), () => undefined),
+    ]) as Promise<[{ cpu?: number; memory?: number } | undefined, number | undefined]>;
+    this.cache.set(key, { at: Date.now(), value });
+    return value;
   }
 
   /** A collection, cached for 30 seconds. */
