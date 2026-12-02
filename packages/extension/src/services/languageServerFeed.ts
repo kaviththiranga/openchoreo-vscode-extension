@@ -8,6 +8,7 @@ import type { OccConfigAuthProvider } from '../auth/authProvider';
 import type { ApiClientManager } from '../api/apiClient';
 import {
   collectionPathParams,
+  itemPathParams,
   kindSpec,
   PARAMETER_SCHEMA_KINDS,
   REFERENCE_TARGET_KINDS,
@@ -252,6 +253,14 @@ export async function pushResourceSchemas(
           }
         }
         schemas[spec.kind] = byName;
+        // Schemas with $refs/$defs: the server's resolved copy (vendor extensions kept) is what developers fill in.
+        if (spec.schemaPath) {
+          const unresolved = Object.entries(byName).filter(([, v]) => needsResolution(v.parameters)).map(([name]) => name);
+          await pool(unresolved, 6, async (name) => {
+            const resolved = await fetchResolvedSchema(client, spec, ns, name);
+            if (resolved) byName[name] = { ...byName[name], parameters: resolved };
+          });
+        }
       }),
     );
 
@@ -261,4 +270,29 @@ export async function pushResourceSchemas(
   } catch {
     log.debug('Could not refresh cluster schema suggestions.');
   }
+}
+
+/** Whether a schema uses references the language server would otherwise resolve itself. */
+export function needsResolution(schema: unknown): boolean {
+  if (!schema || typeof schema !== 'object') return false;
+  return /"(\$ref|\$defs|allOf)"\s*:/.test(JSON.stringify(schema));
+}
+
+/** The server's resolved parameters schema of a type (GET …/{name}/schema), or undefined. */
+export async function fetchResolvedSchema(client: Client, spec: KindSpec, ns: string | undefined, name: string): Promise<unknown> {
+  try {
+    const { data, error } = (await client.GET(spec.schemaPath as never, { params: { path: itemPathParams(spec, ns, name) } } as never)) as { data?: unknown; error?: unknown };
+    if (error || !data || typeof data !== 'object') return undefined;
+    const d = data as { type?: unknown; properties?: unknown };
+    return d.type || d.properties ? data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function pool<T>(items: T[], size: number, run: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (next < items.length) await run(items[next++]);
+  }));
 }

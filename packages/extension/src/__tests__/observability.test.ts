@@ -112,7 +112,7 @@ describe('charts', () => {
 describe('panels', () => {
   it('render metrics with the error rate', async () => {
     const observer = {
-      metrics: vi.fn(async (_s: unknown, metric: string) => (metric === 'resource'
+      metrics: vi.fn(async (_s: unknown, metric: string, _start?: Date, _end?: Date, _step?: string) => (metric === 'resource'
         ? { cpuUsage: pts(0.1, 0.3), memoryUsage: pts(100 * 1024 * 1024) }
         : { requestCount: pts(100, 100), unsuccessfulRequestCount: pts(1, 3) })),
     };

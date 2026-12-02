@@ -158,6 +158,15 @@ export class ObserverClient {
     return this.request('POST', scope, '/api/v1/metrics/query', { metric, startTime: start.toISOString(), endTime: end.toISOString(), ...(step ? { step } : {}), searchScope: scopeBody(scope) });
   }
 
+  /** Runtime log lines, oldest first, optionally filtered by text. */
+  async logs(scope: Scope & { environment: string }, start: Date, end: Date, searchPhrase?: string, limit = 500): Promise<{ lines: Array<{ timestamp?: string; log: string }>; total: number }> {
+    const r = await this.request<{ logs?: Array<{ timestamp?: string; log?: string; level?: string; metadata?: { podName?: string } }>; total?: number }>('POST', scope, '/api/v1/logs/query', {
+      startTime: start.toISOString(), endTime: end.toISOString(), limit, sortOrder: 'asc', searchScope: scopeBody(scope), ...(searchPhrase ? { searchPhrase } : {}),
+    });
+    const lines = (r.logs ?? []).map((e) => ({ timestamp: e.timestamp, log: `${e.metadata?.podName ? `${e.metadata.podName} ` : ''}${e.level ? `${e.level} ` : ''}${e.log ?? ''}` }));
+    return { lines, total: r.total ?? lines.length };
+  }
+
   async traces(scope: Scope, start: Date, end: Date, limit = 50): Promise<TraceInfo[]> {
     const r = await this.request<{ traces?: TraceInfo[] }>('POST', scope, '/api/v1alpha1/traces/query', { startTime: start.toISOString(), endTime: end.toISOString(), limit, sortOrder: 'desc', searchScope: scopeBody(scope) });
     return r.traces ?? [];

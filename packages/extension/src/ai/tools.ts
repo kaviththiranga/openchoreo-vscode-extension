@@ -17,6 +17,10 @@ import { registeredMcpServers } from '../mcp/mcpProvider';
 import { formatValidation, type ValidationResult } from './format';
 import { generateInRepository, type GenerateOutcome, type GenerateRequest, type PromoteRequest } from '../gitops/generate';
 import type { GitOpsRepoIndex } from '../gitops/repoIndex';
+import type { ApiClientManager } from '../api/apiClient';
+import type { ObserverClient } from '../observability/observerClient';
+import { describeForm, followDeployment, queryLogs, type FollowInput, type LogsInput } from './observeTools';
+import { resourceAt } from '../editor/formPreviewPanel';
 
 export const TOOL_NAMES = {
   validate: 'openchoreo_validate_yaml',
@@ -24,6 +28,9 @@ export const TOOL_NAMES = {
   scaffold: 'openchoreo_scaffold_resource',
   generateReleases: 'openchoreo_generate_releases',
   promoteInRepository: 'openchoreo_promote_in_repository',
+  followDeployment: 'openchoreo_follow_deployment',
+  queryLogs: 'openchoreo_query_logs',
+  previewForm: 'openchoreo_preview_form',
 } as const;
 
 export interface ToolDeps {
@@ -32,6 +39,8 @@ export interface ToolDeps {
   serverInfo: ServerInfoService;
   /** The workspace's GitOps repository and occ, for the tools that write releases and bindings there. */
   gitops?: { repoIndex: GitOpsRepoIndex; resolveBinary: () => string };
+  apiClientManager?: ApiClientManager;
+  observer?: Pick<ObserverClient, 'logs'>;
 }
 
 const text = (value: string) => new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(value)]);
@@ -115,7 +124,39 @@ export function registerLanguageModelTools(context: vscode.ExtensionContext, dep
         return text(formatGenerate(await generateInRepository(requireGitOps(deps), input), `ReleaseBindings for ${input.environment}`));
       },
     }),
+
+    vscode.lm.registerTool<FollowInput>(TOOL_NAMES.followDeployment, {
+      prepareInvocation: ({ input }) => ({ invocationMessage: `Waiting for ${input.component} in ${input.environment}` }),
+      async invoke({ input }, token) {
+        if (!deps.apiClientManager) throw new Error('Not available.');
+        if (!input.component || !input.environment) throw new Error('Pass component and environment.');
+        return text(await followDeployment(deps.apiClientManager, { ...input, namespace: namespaceFor(deps, input.namespace) }, () => token.isCancellationRequested));
+      },
+    }),
+
+    vscode.lm.registerTool<LogsInput>(TOOL_NAMES.queryLogs, {
+      prepareInvocation: ({ input }) => ({ invocationMessage: `Reading runtime logs of ${input.component} in ${input.environment}` }),
+      async invoke({ input }) {
+        if (!deps.observer) throw new Error('Not available.');
+        if (!input.component || !input.environment) throw new Error('Pass component and environment.');
+        return text(await queryLogs(deps.observer, { ...input, namespace: namespaceFor(deps, input.namespace) }));
+      },
+    }),
+
+    vscode.lm.registerTool<{ filePath?: string; content?: string; section?: string }>(TOOL_NAMES.previewForm, {
+      prepareInvocation: () => ({ invocationMessage: 'Reading the portal form' }),
+      async invoke({ input }) {
+        const source = await readSource(input);
+        return text(describeForm(resourceAt(source.text), input.section));
+      },
+    }),
   );
+}
+
+function namespaceFor(deps: ToolDeps, asked: string | undefined): string {
+  const ns = asked ?? deps.authProvider?.getSession()?.context.namespace;
+  if (!ns) throw new Error('No namespace: pass one, or ask the user to log in with occ.');
+  return ns;
 }
 
 function requireGitOps(deps: ToolDeps): NonNullable<ToolDeps['gitops']> {

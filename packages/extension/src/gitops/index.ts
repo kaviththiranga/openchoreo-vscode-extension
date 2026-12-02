@@ -16,6 +16,7 @@ import { GitOpsSyncView } from './syncView';
 import { ArgoCdClient } from './argoStatus';
 import { DriftDecorations } from './driftDecorations';
 import { registerClusterQuickDiff } from './clusterQuickDiff';
+import { registerExplainDrift } from './explainDrift';
 
 export function registerGitOps(
   context: vscode.ExtensionContext,
@@ -90,6 +91,7 @@ export function registerGitOps(
     }),
   );
   registerClusterQuickDiff(context, { apiClientManager: deps.apiClientManager, repoIndex, syncView });
+  registerExplainDrift(context, deps.apiClientManager);
   let started = false;
   const startBackgroundChecks = () => {
     syncView.keepChecked = vscode.workspace.getConfiguration('openchoreo.gitops').get<boolean>('explorerDecorations', true);

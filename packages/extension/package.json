@@ -693,6 +693,12 @@
         "category": "OpenChoreo"
       },
       {
+        "command": "openchoreo.explainDrift",
+        "title": "Explain this Drift",
+        "category": "OpenChoreo",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "openchoreo.copyLink",
         "title": "Copy Link",
         "category": "OpenChoreo",
@@ -796,6 +802,11 @@
           "command": "openchoreo.previewPortalForm",
           "when": "openchoreo.hasPortalForm && resourceLangId == yaml",
           "group": "navigation@20"
+        },
+        {
+          "command": "openchoreo.explainDrift",
+          "when": "isInDiffEditor && resourceScheme == file && openchoreo.gitopsRepository && !config.chat.disableAIFeatures",
+          "group": "navigation@91"
         },
         {
           "command": "openchoreo.compareWithCluster",
@@ -1049,6 +1060,11 @@
       ],
       "view/item/context": [
         {
+          "command": "openchoreo.explainDrift",
+          "when": "view == openchoreo.gitops && viewItem =~ /^gitopsEntry_(differs|missing)$/ && !config.chat.disableAIFeatures",
+          "group": "navigation@5"
+        },
+        {
           "command": "openchoreo.argocdSync",
           "when": "view == openchoreo.gitops && viewItem =~ /^argocdApp/",
           "group": "inline@1"
@@ -1174,6 +1190,10 @@
         {
           "command": "openchoreo.copyLink",
           "when": "false"
+        },
+        {
+          "command": "openchoreo.explainDrift",
+          "when": "openchoreo.gitopsRepository && !config.chat.disableAIFeatures"
         },
         {
           "command": "openchoreo.openLocally",
@@ -1619,6 +1639,68 @@
           "required": [
             "environment"
           ]
+        }
+      },
+      {
+        "name": "openchoreo_follow_deployment",
+        "displayName": "Follow OpenChoreo Deployment",
+        "toolReferenceName": "openchoreoFollowDeployment",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(rocket)",
+        "tags": ["openchoreo"],
+        "userDescription": "Wait until a component is ready in an environment, or report why its deployment is stuck.",
+        "modelDescription": "Waits for a component's ReleaseBinding in an environment to become Ready after a deploy, promote or rollback (polls every 5 seconds, up to timeoutSeconds, default 300). Returns ready with the release, stuck with the controller's reason and message (rendering failed, resources that won't apply, missing release line…), or still in progress. Call it after creating or updating a ReleaseBinding through MCP so you report the real outcome, not just that the change was accepted.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "component": { "type": "string", "description": "Component name." },
+            "environment": { "type": "string", "description": "Environment, e.g. development." },
+            "namespace": { "type": "string", "description": "Namespace; defaults to the occ context's." },
+            "releaseLine": { "type": "string", "description": "Release line (OpenChoreo 1.4); main by default." },
+            "timeoutSeconds": { "type": "number", "description": "How long to wait, 10 to 900 seconds (default 300)." }
+          },
+          "required": ["component", "environment"]
+        }
+      },
+      {
+        "name": "openchoreo_query_logs",
+        "displayName": "Query OpenChoreo Runtime Logs",
+        "toolReferenceName": "openchoreoLogs",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(output)",
+        "tags": ["openchoreo"],
+        "userDescription": "A component's runtime logs from the observability plane, with the editor's login.",
+        "modelDescription": "Returns a component's runtime log lines in an environment from the OpenChoreo observer (oldest first, with pod and level), for the last `minutes` (default 30) and optionally only lines containing `search`. Uses the editor's occ login, so it works when the openchoreo-obs MCP server isn't connected. Use it to check a deployment's behaviour or find the cause of errors.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "component": { "type": "string", "description": "Component name." },
+            "environment": { "type": "string", "description": "Environment." },
+            "project": { "type": "string", "description": "Project of the component." },
+            "namespace": { "type": "string", "description": "Namespace; defaults to the occ context's." },
+            "minutes": { "type": "number", "description": "How far back, in minutes (default 30)." },
+            "search": { "type": "string", "description": "Only lines containing this text." },
+            "limit": { "type": "number", "description": "At most this many lines (default 200, max 1000)." }
+          },
+          "required": ["component", "environment"]
+        }
+      },
+      {
+        "name": "openchoreo_preview_form",
+        "displayName": "Preview OpenChoreo Portal Form",
+        "toolReferenceName": "openchoreoPreviewForm",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(preview)",
+        "tags": ["openchoreo"],
+        "userDescription": "The portal form a ComponentType, Trait or Workflow schema produces, as text.",
+        "modelDescription": "Describes the form the OpenChoreo portal shows developers for a type's openAPIV3Schema (ComponentType, Trait, Workflow, ResourceType, ProjectType, EndpointType): each field's label as the portal writes it, type, whether it is required, default, allowed values, widget and grouping, plus schema problems such as unresolvable $refs. Pass filePath (unsaved edits included) or content, and optionally section (parameters, environmentConfigs). Use it after changing a schema to check what developers will see.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filePath": { "type": "string", "description": "Absolute path of the YAML file." },
+            "content": { "type": "string", "description": "YAML text instead of a file." },
+            "section": { "type": "string", "description": "Only this schema section, e.g. parameters." }
+          }
         }
       }
     ]
