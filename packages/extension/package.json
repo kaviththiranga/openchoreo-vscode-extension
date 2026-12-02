@@ -51,6 +51,24 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "taskDefinitions": [
+      {
+        "type": "openchoreo",
+        "required": ["action"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["generate-releases", "promote", "build", "deploy", "apply"],
+            "description": "generate-releases and promote write into the GitOps repository with occ (file-system mode); build, deploy and apply run occ against the control plane."
+          },
+          "namespace": { "type": "string", "description": "OpenChoreo namespace; defaults to the repository's or the occ context's." },
+          "project": { "type": "string", "description": "Only this project's components." },
+          "component": { "type": "string", "description": "The component (build, deploy), or only this component (generate-releases, promote)." },
+          "environment": { "type": "string", "description": "Environment to promote or deploy to." },
+          "file": { "type": "string", "description": "File to apply; defaults to the active editor's file." }
+        }
+      }
+    ],
     "authentication": [
       {
         "id": "openchoreo",
@@ -617,6 +635,17 @@
         "category": "OpenChoreo"
       },
       {
+        "command": "openchoreo.openLocally",
+        "title": "Open Locally (Port Forward)",
+        "category": "OpenChoreo",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "openchoreo.stopPortForward",
+        "title": "Stop Port Forward",
+        "category": "OpenChoreo"
+      },
+      {
         "command": "openchoreo.copyLink",
         "title": "Copy Link",
         "category": "OpenChoreo",
@@ -861,6 +890,11 @@
           "group": "2_observe"
         },
         {
+          "command": "openchoreo.openLocally",
+          "when": "webviewId == openchoreo.sidebar && nodeType == component || webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
+          "group": "2_observe@8"
+        },
+        {
           "command": "openchoreo.followRuntimeLogs",
           "when": "webviewId == openchoreo.sidebar && nodeType == component || webviewId == openchoreo.sidebar && nodeType == 'release-binding'",
           "group": "2_observe"
@@ -1023,6 +1057,10 @@
           "when": "false"
         },
         {
+          "command": "openchoreo.openLocally",
+          "when": "false"
+        },
+        {
           "command": "openchoreo.argocdOpen",
           "when": "false"
         },
@@ -1140,6 +1178,16 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Mark GitOps repository files in the Explorer whose resources differ from the cluster (`≠`), aren't on it yet (`+`), or that Argo CD sees out of sync (`A`). Checks run in the background after login and on edits."
+        },
+        "openchoreo.gitops.clusterQuickDiff": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show what GitOps files differ from the cluster in the editor gutter (a second quick diff next to git's), and list drifted files in the Source Control view."
+        },
+        "openchoreo.dataPlane.kubeContext": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "kubeconfig context of the data plane for **Open Locally** (`kubectl port-forward`). Empty uses the current context."
         },
         "openchoreo.terminal.followCommands": {
           "type": "boolean",

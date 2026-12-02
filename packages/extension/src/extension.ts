@@ -42,6 +42,10 @@ import { registerShellIntegration } from './terminal/shellCommands';
 import { registerDocumentLinks } from './editor/documentLinks';
 import { registerLanguageStatus } from './editor/languageStatus';
 import { registerAuthenticationProvider } from './auth/vscodeAuthProvider';
+import { registerOccTasks } from './tasks/occTasks';
+import { registerDropAndPaste } from './editor/dropPaste';
+import { OwnershipHierarchy } from './editor/ownership';
+import { registerPortForward } from './devloop/portForward';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -239,6 +243,8 @@ export async function activate(
     resolveNode: (arg) => resolveNode(arg, sidebarProvider),
   });
   void componentLinks.start();
+  // occ in Run Task and tasks.json
+  registerOccTasks(context, { repoIndex, links: componentLinks, resolveBinary: resolveOccBinary });
 
   const devLoopDeps = {
     authProvider,
@@ -396,6 +402,28 @@ export async function activate(
   registerShellIntegration(context, {
     activity, apiClientManager, authProvider,
     refresh: () => { resourceExplorer.refresh(); infrastructureExplorer.refresh(); clusterExplorer.refresh(); },
+  });
+  // Scaffolds from a dropped source folder; a pasted docker run or Deployment as a Workload
+  registerDropAndPaste(context, () => {
+    const info = authProvider.getContextInfo();
+    return { namespace: info?.namespace || 'default', project: info?.project || 'default' };
+  });
+  // Who uses what (Show Call Hierarchy)
+  context.subscriptions.push(vscode.languages.registerCallHierarchyProvider({ language: 'yaml' }, new OwnershipHierarchy(apiClientManager, authProvider, repoIndex)));
+  // Open Locally: kubectl port-forward to a binding's Service
+  registerPortForward(context, {
+    resolveNode: (arg) => resolveNode(arg, sidebarProvider),
+    tree: (ns, binding) => releaseBindingService.getK8sResourceTree(ns, binding),
+    bindings: async (ns, component) => {
+      const client = await apiClientManager.getClient();
+      if (!client) return [];
+      const { data } = await client.GET('/api/v1/namespaces/{namespaceName}/releasebindings', { params: { path: { namespaceName: ns }, query: { component } } });
+      return (data?.items ?? []).flatMap((b) => {
+        const name = b.metadata?.name;
+        const environment = (b as { spec?: { environment?: string } }).spec?.environment;
+        return name && environment ? [{ name, environment }] : [];
+      });
+    },
   });
   // Links in OpenChoreo YAML, and the version/server status item
   registerDocumentLinks(context);
