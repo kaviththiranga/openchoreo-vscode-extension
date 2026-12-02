@@ -64,10 +64,11 @@ export type DoraClass = 'Elite' | 'High' | 'Medium' | 'Low' | 'Unknown';
 export interface Dora {
   dataAvailability?: { collecting?: boolean; deliveryEvents?: boolean };
   summary?: {
-    deploymentFrequency?: { total?: number; perDay?: number; classification?: DoraClass; deltaPct?: number };
-    leadTime?: { p50Ms?: number; p95Ms?: number; classification?: DoraClass; deltaPct?: number };
-    changeFailureRate?: { rate?: number; failed?: number; total?: number; classification?: DoraClass; deltaPct?: number };
-    mttr?: { meanMs?: number; p50Ms?: number; recoveries?: number; classification?: DoraClass; deltaPct?: number };
+    // The observer sends null for what it can't measure yet (no lead times, no previous window).
+    deploymentFrequency?: { total?: number; perDay?: number | null; classification?: DoraClass; deltaPct?: number | null };
+    leadTime?: { p50Ms?: number | null; p95Ms?: number | null; classification?: DoraClass; deltaPct?: number | null };
+    changeFailureRate?: { rate?: number | null; failed?: number; total?: number; classification?: DoraClass; deltaPct?: number | null };
+    mttr?: { meanMs?: number | null; p50Ms?: number | null; recoveries?: number; classification?: DoraClass; deltaPct?: number | null };
   };
   series?: { deploymentFrequency?: Array<{ bucketStart: string; count: number }> };
 }
@@ -188,7 +189,7 @@ export class ObserverClient {
   }
 
   async topology(scope: Scope, start: Date, end: Date): Promise<Topology> {
-    const r = await this.request<Partial<Topology>>('POST', scope, '/api/v1alpha1/metrics/runtime-topology', { searchScope: [scopeBody(scope)], startTime: start.toISOString(), endTime: end.toISOString(), includeGateways: true, includeExternal: true });
+    const r = await this.request<Partial<Topology>>('POST', scope, '/api/v1alpha1/metrics/runtime-topology', { searchScope: scopeBody(scope), startTime: start.toISOString(), endTime: end.toISOString(), includeGateways: true, includeExternal: true });
     return { nodes: r.nodes ?? [], edges: r.edges ?? [] };
   }
 

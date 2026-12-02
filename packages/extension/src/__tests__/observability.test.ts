@@ -58,6 +58,9 @@ describe('observer client', () => {
     await client.costs({ namespace: 'default', environment: 'dev', project: 'shop' }, start, end);
     expect(fetch.mock.calls[1][0]).toBe('http://obs.env/api/v1alpha1/costs/namespaces/default/environments/dev?project=shop&startTime=2026-12-01T10%3A00%3A00Z&endTime=2026-12-01T11%3A00%3A00Z');
     expect(rfc3339(start)).toBe('2026-12-01T10:00:00Z');
+    await client.topology({ namespace: 'default', project: 'shop', environment: 'dev' }, start, end);
+    // The server takes one scope object here (the spec's allOf wrapper reads like a list).
+    expect(JSON.parse(fetch.mock.calls[2][1].body!).searchScope).toEqual({ namespace: 'default', project: 'shop', environment: 'dev' });
   });
 
   it('explains failures', async () => {
@@ -127,6 +130,20 @@ describe('panels', () => {
     expect(dora).toContain('1.50/day');
     expect(dora).toContain('+20% vs previous');
     expect(await doraBody({ dora: async () => ({ dataAvailability: { deliveryEvents: false } }) } as never, { namespace: 'd' }, { range: '7d' })).toContain('No delivery events');
+    // A real 1.4.0-m.3 answer: nulls for what can't be measured yet.
+    const sparse = await doraBody({ dora: async () => ({
+      dataAvailability: { collecting: true, deliveryEvents: true },
+      summary: {
+        changeFailureRate: { classification: 'Elite', deltaPct: null, failed: 0, rate: 0, total: 12 },
+        deploymentFrequency: { classification: 'Elite', deltaPct: null, perDay: 1.71, total: 12 },
+        leadTime: { classification: 'Unknown', coverage: 0, deltaPct: null, p50Ms: null, p95Ms: null },
+        mttr: { classification: 'Unknown', deltaPct: null, meanMs: null, p50Ms: null, recoveries: 0 },
+      },
+      series: { deploymentFrequency: [{ bucketStart: '2026-11-25T00:00:00Z', count: 0 }], leadTime: [], mttr: [] },
+    }) } as never, { namespace: 'd' }, { range: '7d' });
+    expect(sparse).toContain('1.71/day');
+    expect(sparse).toContain('p95 –');
+    expect(sparse).not.toContain('vs previous');
     const profile = (cpuRequest: string, cost: number) => ({ cpuRequest, cpuLimit: '1', memoryRequest: '256Mi', memoryLimit: '512Mi', cpuCost: cost, memoryCost: 0 });
     const cost = await costBody({
       costs: async () => [{ component: 'api', environment: 'dev', project: 'p', namespace: 'd', cpuCost: 7, memoryCost: 0, efficiency: 0.4, startTime: '', endTime: '' }],

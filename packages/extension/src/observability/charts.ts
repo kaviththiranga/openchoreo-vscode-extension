@@ -11,19 +11,19 @@ import type { Point, SpanInfo, Topology, TopologyNodeRef } from './observerClien
 export const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export const formatCpu = (cores: number | undefined) => (cores === undefined ? '–' : cores < 1 ? `${Math.round(cores * 1000)}m` : `${cores.toFixed(2)} cores`);
-export function formatBytes(bytes: number | undefined): string {
-  if (bytes === undefined) return '–';
+export const formatCpu = (cores: number | null | undefined) => (cores == null ? '–' : cores < 1 ? `${Math.round(cores * 1000)}m` : `${cores.toFixed(2)} cores`);
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null) return '–';
   const units = ['B', 'Ki', 'Mi', 'Gi', 'Ti'];
   let v = bytes;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)}${units[i]}`;
 }
-export const formatSeconds = (s: number | undefined) => (s === undefined ? '–' : s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(2)} s`);
-export const formatMs = (ms: number | undefined) => (ms === undefined ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : ms < 3_600_000 ? `${(ms / 60_000).toFixed(1)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
-export const formatMoney = (n: number | undefined) => (n === undefined ? '–' : n < 0.01 && n > 0 ? '<$0.01' : `$${n.toFixed(2)}`);
-export const formatPercent = (r: number | undefined) => (r === undefined || Number.isNaN(r) ? '–' : `${(r * 100).toFixed(r < 0.01 && r > 0 ? 2 : 1)}%`);
+export const formatSeconds = (s: number | null | undefined) => (s == null ? '–' : s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(2)} s`);
+export const formatMs = (ms: number | null | undefined) => (ms == null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : ms < 3_600_000 ? `${(ms / 60_000).toFixed(1)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
+export const formatMoney = (n: number | null | undefined) => (n == null ? '–' : n < 0.01 && n > 0 ? '<$0.01' : `$${n.toFixed(2)}`);
+export const formatPercent = (r: number | null | undefined) => (r == null || Number.isNaN(r) ? '–' : `${(r * 100).toFixed(r < 0.01 && r > 0 ? 2 : 1)}%`);
 
 const COLORS = ['var(--vscode-charts-blue)', 'var(--vscode-charts-orange)', 'var(--vscode-charts-green)', 'var(--vscode-charts-purple)', 'var(--vscode-charts-red)', 'var(--vscode-charts-yellow)'];
 

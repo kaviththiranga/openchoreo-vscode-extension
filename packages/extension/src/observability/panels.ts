@@ -72,7 +72,7 @@ export function showPanel(key: string, title: string, subtitle: string, render: 
     }
     panel.webview.html = page(title, subtitle, body, state, crypto.randomBytes(16).toString('base64'), panel.webview.cspSource, opts.ranges ?? true);
   };
-  panel.webview.html = page(title, subtitle, '<div class="note">Loading…</div>', state, crypto.randomBytes(16).toString('base64'), panel.webview.cspSource, opts.ranges ?? true);
+  panel.webview.html = page(title, subtitle, '<div class="note" id="loading">Loading…</div>', state, crypto.randomBytes(16).toString('base64'), panel.webview.cspSource, opts.ranges ?? true);
   void draw();
   const timer = opts.autoRefresh ? setInterval(() => panel.visible && void draw(), 60_000) : undefined;
   panel.webview.onDidReceiveMessage((m: { type: string; value?: string; command?: string; args?: unknown[] }) => {
@@ -120,10 +120,10 @@ export async function doraBody(observer: ObserverClient, scope: Scope, state: Pa
   const d = await observer.dora(scope, start, end, 'daily');
   if (d.dataAvailability && !d.dataAvailability.deliveryEvents) return '<p class="note">No delivery events recorded yet for this scope. DORA needs deployments observed by OpenChoreo.</p>';
   const s = d.summary ?? {};
-  const card = (title: string, value: string, c?: { classification?: string; deltaPct?: number }, note = '') =>
-    `<div class="card"><div class="k">${esc(title)}</div><div class="v">${esc(value)}</div><span class="badge ${esc(c?.classification ?? '')}">${esc(c?.classification ?? 'Unknown')}</span>${c?.deltaPct !== undefined ? ` <span class="k">${c.deltaPct >= 0 ? '+' : ''}${c.deltaPct.toFixed(0)}% vs previous</span>` : ''}${note ? `<div class="k">${esc(note)}</div>` : ''}</div>`;
+  const card = (title: string, value: string, c?: { classification?: string; deltaPct?: number | null }, note = '') =>
+    `<div class="card"><div class="k">${esc(title)}</div><div class="v">${esc(value)}</div><span class="badge ${esc(c?.classification ?? '')}">${esc(c?.classification ?? 'Unknown')}</span>${typeof c?.deltaPct === 'number' ? ` <span class="k">${c.deltaPct >= 0 ? '+' : ''}${c.deltaPct.toFixed(0)}% vs previous</span>` : ''}${note ? `<div class="k">${esc(note)}</div>` : ''}</div>`;
   return `<div class="cards">`
-    + card('Deployment frequency', s.deploymentFrequency?.perDay !== undefined ? `${s.deploymentFrequency.perDay.toFixed(2)}/day` : '–', s.deploymentFrequency, `${s.deploymentFrequency?.total ?? 0} deployments`)
+    + card('Deployment frequency', typeof s.deploymentFrequency?.perDay === 'number' ? `${s.deploymentFrequency.perDay.toFixed(2)}/day` : '–', s.deploymentFrequency, `${s.deploymentFrequency?.total ?? 0} deployments`)
     + card('Lead time for changes', formatMs(s.leadTime?.p50Ms), s.leadTime, `p95 ${formatMs(s.leadTime?.p95Ms)}`)
     + card('Change failure rate', formatPercent(s.changeFailureRate?.rate), s.changeFailureRate, `${s.changeFailureRate?.failed ?? 0} of ${s.changeFailureRate?.total ?? 0}`)
     + card('Time to restore', formatMs(s.mttr?.meanMs), s.mttr, `${s.mttr?.recoveries ?? 0} recoveries`)
