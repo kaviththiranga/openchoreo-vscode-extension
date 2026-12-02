@@ -28,3 +28,10 @@ export const CRON = { project: 'default', component: 'github-issue-reporter', en
 
 /** Component whose latest build failed (a Go compile error in the image build step). */
 export const FAILED = { project: 'latency-lab', component: 'lab-api-service-broken', error: 'undefined: undefinedHandler' };
+
+/**
+ * The component the observability scenes look at: read-only, on an app that
+ * already runs with metrics and cost data (the Argo CD demo's sandbox shop).
+ * The occ context's namespace must be this one.
+ */
+export const OBSERVE = { namespace: 'acme-sandbox', project: 'online-boutique', component: 'payment', environment: 'development' };

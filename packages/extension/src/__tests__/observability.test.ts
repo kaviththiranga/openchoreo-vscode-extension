@@ -73,6 +73,8 @@ describe('charts', () => {
   it('format values', () => {
     expect(formatCpu(0.125)).toBe('125m');
     expect(formatCpu(2)).toBe('2.00 cores');
+    expect(formatCpu(0.0002)).toBe('<1m');
+    expect(formatCpu(0)).toBe('0m');
     expect(formatBytes(256 * 1024 * 1024)).toBe('256Mi');
     expect(formatBytes(1536)).toBe('1.5Ki');
     expect(formatPercent(0.0042)).toBe('0.42%');

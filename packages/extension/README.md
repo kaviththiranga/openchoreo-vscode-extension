@@ -344,6 +344,14 @@ From the observability plane's observer, with your login. Right-click a componen
 
 The observer is found per environment (or set `openchoreo.mcp.observerUrl`). Before 1.4 these commands are hidden.
 
+![Metrics of payment in development: CPU and memory against requests and limits](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/metrics-panel.png)
+
+![Cost of payment in development with a right-sizing suggestion](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/cost-panel.png)
+
+![Delivery insights for the online-boutique project: deployment frequency, lead time, change failure rate, time to restore](https://raw.githubusercontent.com/kaviththiranga/openchoreo-vscode-extension/main/docs/media/screens/dora-panel.png)
+
+▶ [Metrics](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/metrics-panel.mp4) · [Cost](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/cost-panel.mp4) · [Delivery insights](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/dora-panel.mp4) · [Who Changed This?](https://github.com/kaviththiranga/openchoreo-vscode-extension/blob/main/docs/media/videos/who-changed-this.mp4)
+
 ### Generate Release
 
 Right-click a Component → "Generate Release" to create an immutable release snapshot from the current component state (ComponentType + Traits + Workload configuration). Optionally provide a release name or let the server auto-generate one.

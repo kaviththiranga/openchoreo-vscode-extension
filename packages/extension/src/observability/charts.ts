@@ -11,7 +11,7 @@ import type { Point, SpanInfo, Topology, TopologyNodeRef } from './observerClien
 export const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export const formatCpu = (cores: number | null | undefined) => (cores == null ? '–' : cores < 1 ? `${Math.round(cores * 1000)}m` : `${cores.toFixed(2)} cores`);
+export const formatCpu = (cores: number | null | undefined) => (cores == null ? '–' : cores > 0 && cores < 0.0005 ? '<1m' : cores < 1 ? `${Math.round(cores * 1000)}m` : `${cores.toFixed(2)} cores`);
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null) return '–';
   const units = ['B', 'Ki', 'Mi', 'Gi', 'Ti'];

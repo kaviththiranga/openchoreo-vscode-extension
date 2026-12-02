@@ -4,24 +4,33 @@
 import type { Frame } from 'playwright-core';
 import type { Demo, Scene } from '../../demo';
 import { restorePipeline, newestRelease, setPipeline } from './cluster';
-import { PIPELINE } from './data';
+import { OBSERVE, PIPELINE } from './data';
 import { closePanel, Sidebar } from './sidebar';
 
 /** The observability panel's frame, once its body has `selector` (it renders after the observer answers). */
 async function panelFrame(demo: Demo, selector: string, timeoutMs = 60_000): Promise<Frame> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    for (const frame of demo.page.frames()) if (await frame.locator(selector).count().catch(() => 0)) return frame;
+    for (const frame of demo.page.frames()) {
+      // Past "Loading…": the body the observer's answer produced.
+      if (await frame.locator('#loading').count().catch(() => 1)) continue;
+      if (await frame.locator(selector).count().catch(() => 0)) return frame;
+    }
     if (Date.now() > deadline) throw new Error(`no panel with ${selector}`);
     await demo.pause(500);
   }
 }
 
-async function showBindings(demo: Demo): Promise<Sidebar> {
+async function showBindings(demo: Demo, target: { project: string; component: string } = OBSERVE): Promise<Sidebar> {
   await closePanel(demo);
   const sb = new Sidebar(demo);
-  await sb.showComponent(PIPELINE.project, PIPELINE.component, ['Release Bindings']);
+  await sb.showComponent(target.project, target.component, ['Release Bindings']);
   return sb;
+}
+
+/** The observed component's environment row in the sidebar. */
+function environmentRow(sb: Sidebar) {
+  return sb.row(OBSERVE.environment, sb.node('Release Bindings', sb.node(OBSERVE.component)));
 }
 
 /** Metrics of a deployed environment, from the observability plane (OpenChoreo 1.4). */
@@ -32,8 +41,7 @@ export const metricsPanel: Scene = {
   setup: async (demo) => void (await showBindings(demo)),
   async run(demo) {
     const sb = new Sidebar(demo);
-    const bindings = sb.node('Release Bindings', sb.node(PIPELINE.component));
-    await sb.menu(sb.row('development', bindings), 'Show Metrics');
+    await sb.menu(environmentRow(sb), 'Show Metrics');
     const frame = await panelFrame(demo, '.chart svg, .chart .empty');
     await demo.pause(1200);
     await demo.mark('key', frame.locator('body'));
@@ -53,8 +61,7 @@ export const topologyPanel: Scene = {
   setup: async (demo) => void (await showBindings(demo)),
   async run(demo) {
     const sb = new Sidebar(demo);
-    const bindings = sb.node('Release Bindings', sb.node(PIPELINE.component));
-    await sb.menu(sb.row('development', bindings), 'Show Runtime Topology');
+    await sb.menu(environmentRow(sb), 'Show Runtime Topology');
     const frame = await panelFrame(demo, 'svg.topology, .empty');
     await demo.pause(1400);
     await demo.mark('key', frame.locator('body'));
@@ -72,8 +79,7 @@ export const openLocally: Scene = {
   async run(demo) {
     const page = demo.page;
     const sb = new Sidebar(demo);
-    const bindings = sb.node('Release Bindings', sb.node(PIPELINE.component));
-    await sb.menu(sb.row('development', bindings), 'Open Locally (Port Forward)');
+    await sb.menu(environmentRow(sb), 'Open Locally (Port Forward)');
     const quick = page.locator('.quick-input-widget .monaco-list-row').first();
     if (await quick.waitFor({ timeout: 4_000 }).then(() => true, () => false)) await demo.click(quick);
     const toast = page.locator('.notification-toast', { hasText: /is forwarded to http/ }).first();
@@ -84,6 +90,60 @@ export const openLocally: Scene = {
     await demo.pause(1200);
     await demo.command('OpenChoreo: Stop Port Forward');
     await demo.pause(600);
+  },
+};
+
+/** Cost per component and environment, with right-sizing. */
+export const costPanel: Scene = {
+  name: 'cost-panel',
+  title: 'Cost: CPU and memory cost per component and environment, with right-sizing',
+  requires: ['cluster'],
+  setup: async (demo) => void (await showBindings(demo)),
+  async run(demo) {
+    const sb = new Sidebar(demo);
+    await sb.menu(sb.row(OBSERVE.component), 'Show Cost');
+    const frame = await panelFrame(demo, 'table, .note');
+    await demo.pause(1400);
+    await demo.mark('key', frame.locator('body'));
+    await demo.screenshot('cost');
+    await demo.pause(1200);
+  },
+};
+
+/** Delivery insights: the four DORA measures for the project. */
+export const doraPanel: Scene = {
+  name: 'dora-panel',
+  title: 'Delivery insights: deployment frequency, lead time, change failure rate and time to restore',
+  requires: ['cluster'],
+  setup: async (demo) => void (await showBindings(demo)),
+  async run(demo) {
+    const sb = new Sidebar(demo);
+    await sb.menu(sb.row(OBSERVE.project), 'Show Delivery Insights (DORA)');
+    const frame = await panelFrame(demo, '.cards, .note');
+    await demo.pause(1400);
+    await demo.mark('key', frame.locator('body'));
+    await demo.screenshot('dora');
+    await demo.pause(1200);
+  },
+};
+
+/** Who changed a resource, from the audit trail. */
+export const whoChangedThis: Scene = {
+  name: 'who-changed-this',
+  title: 'Who Changed This? The audit trail of a resource: who, what, when',
+  requires: ['cluster'],
+  setup: async (demo) => void (await showBindings(demo)),
+  async run(demo) {
+    const page = demo.page;
+    const sb = new Sidebar(demo);
+    await sb.menu(sb.row(OBSERVE.component), 'Who Changed This?');
+    const list = page.locator('.quick-input-widget .monaco-list-row').first();
+    await list.waitFor({ timeout: 30_000 });
+    await demo.pause(1200);
+    await demo.mark('key', page.locator('.quick-input-widget'));
+    await demo.screenshot('who-changed');
+    await demo.pause(1200);
+    await demo.press('Escape');
   },
 };
 
@@ -98,7 +158,7 @@ export const terminalFollow: Scene = {
     const { v1, v2 } = PIPELINE;
     release = await newestRelease();
     await setPipeline({ development: release, staging: v2, production: v1 });
-    await showBindings(demo);
+    await showBindings(demo, PIPELINE);
   },
   teardown: async () => restorePipeline(),
   async run(demo) {
