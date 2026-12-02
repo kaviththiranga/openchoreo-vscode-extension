@@ -390,4 +390,79 @@ describe('OpenChoreo extension (e2e)', () => {
       assert.strictEqual(config.get('allowDirectChanges'), true);
     });
   });
+
+  describe('editor integration (0.8)', () => {
+    afterEach(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+    const until = async <T>(get: () => Promise<T | undefined> | T | undefined, ms = 15_000): Promise<T | undefined> => {
+      const deadline = Date.now() + ms;
+      for (;;) {
+        const v = await get();
+        if (v || Date.now() > deadline) return v;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
+
+    it('finds repository resources with Go to Symbol in Workspace', async () => {
+      const symbols = await until(async () => {
+        const found = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', 'standard');
+        return found.some((s) => s.name === 'standard') ? found : undefined;
+      });
+      const pipeline = symbols?.find((s) => s.name === 'standard');
+      assert.ok(pipeline, 'no symbol for the standard pipeline');
+      assert.strictEqual(pipeline.location.uri.toString(), fixture('gitops/pipelines/standard.yaml').toString());
+      assert.match(pipeline.containerName, /DeploymentPipeline/);
+    });
+
+    it('links a kind to its API reference', async () => {
+      const doc = await open('project.yaml');
+      const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>('vscode.executeLinkProvider', doc.uri);
+      assert.ok(links.some((l) => l.target?.toString() === 'https://openchoreo.dev/docs/reference/api/application/project'), `got: ${links.map((l) => l.target?.toString()).join(', ')}`);
+    });
+
+    it('prepares the ownership hierarchy on a reference', async () => {
+      const doc = await open('project.yaml');
+      const line = doc.getText().split('\n').findIndex((l) => /^\s+name: standard/.test(l));
+      const items = await vscode.commands.executeCommand<vscode.CallHierarchyItem[]>('vscode.prepareCallHierarchy', doc.uri, new vscode.Position(line, doc.lineAt(line).text.indexOf('standard') + 2));
+      assert.strictEqual(items[0]?.name, 'standard');
+      assert.match(items[0].detail ?? '', /DeploymentPipeline/);
+      assert.strictEqual(items[0].uri.toString(), fixture('gitops/pipelines/standard.yaml').toString());
+    });
+
+    it('offers occ tasks for the GitOps repository and the current file', async () => {
+      const tasks = await vscode.tasks.fetchTasks({ type: 'openchoreo' });
+      const names = tasks.map((t) => t.name);
+      assert.ok(names.includes('generate releases (all components)'), `got: ${names.join(', ')}`);
+      assert.ok(names.includes('promote to development'), `got: ${names.join(', ')}`);
+      assert.ok(names.includes('apply current file'), `got: ${names.join(', ')}`);
+    });
+
+    it('opens a DeploymentPipeline in the visual editor', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', fixture('gitops/pipelines/standard.yaml'), 'openchoreo.pipelineEditor');
+      const tab = await until(() => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'openchoreo.pipelineEditor'));
+      assert.ok(tab, 'no pipeline editor tab');
+    });
+
+    it('creates a runbook notebook', async () => {
+      await vscode.commands.executeCommand('openchoreo.newRunbook');
+      const editor = await until(() => vscode.window.activeNotebookEditor);
+      assert.strictEqual(editor?.notebook.notebookType, 'openchoreo-runbook');
+      assert.ok(editor.notebook.cellCount >= 3);
+    });
+
+    it('registers the OpenChoreo account without forcing a login', async () => {
+      const session = await vscode.authentication.getSession('openchoreo', [], { silent: true });
+      assert.strictEqual(session, undefined);
+    });
+
+    it('offers the follow, logs and form chat tools', async () => {
+      const names = vscode.lm.tools.map((t) => t.name);
+      for (const tool of ['openchoreo_follow_deployment', 'openchoreo_query_logs', 'openchoreo_preview_form']) assert.ok(names.includes(tool), `${tool} missing`);
+      const result = await vscode.lm.invokeTool('openchoreo_preview_form', {
+        input: { content: 'apiVersion: openchoreo.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: t\nspec:\n  parameters:\n    openAPIV3Schema:\n      type: object\n      properties:\n        maxReplicas: {type: integer, default: 3}\n' },
+        toolInvocationToken: undefined,
+      });
+      const text = result.content.map((p) => (p instanceof vscode.LanguageModelTextPart ? p.value : '')).join('');
+      assert.match(text, /\*\*Max Replicas\*\* \(`maxReplicas`\): integer, default 3/);
+    });
+  });
 });

@@ -26,7 +26,8 @@ const FORM_STYLE = `
 fieldset.field { border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 6px 12px 10px; } legend { font-weight: 600; }
 input[type=text], input[type=number], input[type=password], select, textarea, .map-key { background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px; font: inherit; }
 .help { color: var(--vscode-descriptionForeground); font-size: 0.92em; } .req { color: var(--vscode-errorForeground); } .item { display: flex; gap: 6px; } .item > .field { flex: 1; }
-button.add, button.remove, .actions button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: none; padding: 3px 10px; cursor: pointer; border-radius: 2px; align-self: flex-start; font: inherit; }
+button.add, button.remove, .actions button, .paths button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: none; padding: 3px 10px; cursor: pointer; border-radius: 2px; align-self: flex-start; font: inherit; }
+.actions button, .paths button { border: 1px solid var(--vscode-button-border, var(--vscode-panel-border)); }
 .actions button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); } .tag { border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 0 6px; font-size: 0.85em; }
 .hidden { display: none; } .tabbar { display: flex; gap: 4px; border-bottom: 1px solid var(--vscode-panel-border); } .tab { background: none; border: none; color: inherit; padding: 6px 12px; cursor: pointer; }
 .tab.active { border-bottom: 2px solid var(--vscode-focusBorder); font-weight: 600; } .paths li { margin: 4px 0; } .paths button { margin-left: 8px; }

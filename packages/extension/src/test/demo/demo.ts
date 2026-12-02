@@ -173,10 +173,14 @@ export class Demo {
     for (let attempt = 0; attempt < 3; attempt++) {
       await this.press('F1');
       if (await input.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)) return;
-      const bar = await this.page.locator('.part.statusbar').first().boundingBox();
-      if (bar) await this.page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+      // A webview panel (a form, a notebook output) keeps keys while its iframe has focus:
+      // blur the iframe in the workbench document, then click an empty stretch.
+      await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      const bar = await this.page.locator(attempt === 0 ? '.part.statusbar' : '.part.activitybar').first().boundingBox();
+      if (bar) await this.page.mouse.click(bar.x + bar.width / 2, attempt === 0 ? bar.y + bar.height / 2 : bar.y + bar.height * 0.55);
       await this.pause(300);
     }
+    await this.page.screenshot({ path: path.join(this.options.outDir, 'palette-failure.png') }).catch(() => {});
     throw new Error('the command palette did not open');
   }
 

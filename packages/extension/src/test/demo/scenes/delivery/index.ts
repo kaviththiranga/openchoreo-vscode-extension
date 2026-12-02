@@ -6,6 +6,7 @@ import { buildLogs } from './buildLogs';
 import { compareReleases } from './compareReleases';
 import { deployedResources } from './deployedResources';
 import { deployNotification } from './deployNotification';
+import { metricsPanel, openLocally, terminalFollow, topologyPanel } from './observability';
 import { deployRelease } from './deployRelease';
 import { failedBuild } from './failedBuild';
 import { generateRelease } from './generateRelease';
@@ -15,4 +16,4 @@ import { runNow } from './runNow';
 import { triggerBuild } from './triggerBuild';
 
 /** Builds, releases, deployments, promotion and rollback. */
-export const deliveryScenes: Scene[] = [triggerBuild, buildLogs, generateRelease, deployRelease, promote, deployNotification, deployedResources, compareReleases, rollBack, runNow, failedBuild];
+export const deliveryScenes: Scene[] = [triggerBuild, buildLogs, generateRelease, deployRelease, promote, deployNotification, deployedResources, compareReleases, rollBack, runNow, failedBuild, metricsPanel, topologyPanel, openLocally, terminalFollow];

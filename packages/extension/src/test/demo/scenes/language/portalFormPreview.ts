@@ -146,5 +146,8 @@ export const portalFormPreview: Scene = {
     await demo.pause(900);
     await demo.mark('new-field', frame.locator('.field[data-key=healthPath]'));
     await holdWithStill(demo, 'form-new-field', 1800);
+    // Saved, so closing editors after the take asks nothing (the next scene resets the workspace).
+    await demo.command('View: Focus First Editor Group');
+    await demo.press('Control+S');
   },
 };
