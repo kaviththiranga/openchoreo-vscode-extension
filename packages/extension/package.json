@@ -45,10 +45,18 @@
     "onLanguage:yaml",
     "onFileSystem:openchoreo",
     "onView:openchoreo.sidebar",
-    "onStartupFinished"
+    "onStartupFinished",
+    "onUri",
+    "onAuthenticationRequest:openchoreo"
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "authentication": [
+      {
+        "id": "openchoreo",
+        "label": "OpenChoreo"
+      }
+    ],
     "walkthroughs": [
       {
         "id": "openchoreo.getStarted",
@@ -609,6 +617,17 @@
         "category": "OpenChoreo"
       },
       {
+        "command": "openchoreo.copyLink",
+        "title": "Copy Link",
+        "category": "OpenChoreo",
+        "icon": "$(link)"
+      },
+      {
+        "command": "openchoreo.pickSchemaVersion",
+        "title": "Select Schema Version",
+        "category": "OpenChoreo"
+      },
+      {
         "command": "openchoreo.previewPortalForm",
         "title": "Preview Portal Form",
         "category": "OpenChoreo",
@@ -887,6 +906,11 @@
           "group": "1_actions@5"
         },
         {
+          "command": "openchoreo.copyLink",
+          "when": "webviewId == openchoreo.sidebar && nodeType && nodeType != 'no-connection' && nodeType != empty && nodeType != 'component-category' && nodeType != 'infra-category' && nodeType != 'resource-category' && nodeType != 'k8s-resource' && nodeType != 'k8s-pod' && nodeType != 'workflow-run-step'",
+          "group": "4_share@1"
+        },
+        {
           "command": "openchoreo.previewPortalForm",
           "when": "webviewId == openchoreo.sidebar && nodeType == 'component-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-component-type' || webviewId == openchoreo.sidebar && nodeType == 'trait' || webviewId == openchoreo.sidebar && nodeType == 'cluster-trait' || webviewId == openchoreo.sidebar && nodeType == 'workflow' || webviewId == openchoreo.sidebar && nodeType == 'cluster-workflow' || webviewId == openchoreo.sidebar && nodeType == 'resource-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-resource-type' || webviewId == openchoreo.sidebar && nodeType == 'project-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-project-type' || webviewId == openchoreo.sidebar && nodeType == 'endpoint-type' || webviewId == openchoreo.sidebar && nodeType == 'cluster-endpoint-type'",
           "group": "2_open@5"
@@ -992,6 +1016,10 @@
         },
         {
           "command": "openchoreo.argocdSync",
+          "when": "false"
+        },
+        {
+          "command": "openchoreo.copyLink",
           "when": "false"
         },
         {
@@ -1107,6 +1135,16 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Add the occ CLI the extension uses to the `PATH` of integrated terminals, so commands run by agents and skills find it."
+        },
+        "openchoreo.gitops.explorerDecorations": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Mark GitOps repository files in the Explorer whose resources differ from the cluster (`≠`), aren't on it yet (`+`), or that Argo CD sees out of sync (`A`). Checks run in the background after login and on edits."
+        },
+        "openchoreo.terminal.followCommands": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After `occ` or `kubectl` commands in the integrated terminal change OpenChoreo resources, refresh the sidebar and follow the builds and deployments they start (needs terminal shell integration)."
         },
         "openchoreo.gitops.argocd.enabled": {
           "type": "boolean",

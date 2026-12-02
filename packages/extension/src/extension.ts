@@ -35,6 +35,13 @@ import { registerTerminalPath } from './cli/terminalPath';
 import { registerLanguageModelTools } from './ai/tools';
 import { ActivityFollower } from './notifications/activityFollower';
 import { registerFormPreview } from './editor/formPreviewPanel';
+import { registerUriHandler } from './integrations/uriHandler';
+import { OpenChoreoWorkspaceSymbols } from './search/workspaceSymbols';
+import { registerTerminalLinks } from './terminal/terminalLinks';
+import { registerShellIntegration } from './terminal/shellCommands';
+import { registerDocumentLinks } from './editor/documentLinks';
+import { registerLanguageStatus } from './editor/languageStatus';
+import { registerAuthenticationProvider } from './auth/vscodeAuthProvider';
 import { registerChatHandoffs } from './ai/chatHandoffs';
 import { registerOtherAgentsGuide } from './ai/otherAgents';
 import { setExtensionUri } from './treeView/shared';
@@ -64,6 +71,7 @@ import { checkOccLsp, OccLanguageServer, terminateServerProcess, type BackendPre
 import { createBundledLanguageClient } from './services/bundledLanguageServer';
 
 let languageServer: OccLanguageServer | undefined;
+let languageStatusUpdate: (() => void) | undefined;
 
 export async function activate(
   context: vscode.ExtensionContext,
@@ -266,7 +274,7 @@ export async function activate(
     return setting === 'auto' ? serverInfo.getVersion()?.raw : setting;
   };
   languageServer = new OccLanguageServer({
-    changed: () => { definitionUnderlines.refresh(); automaticSuggestions.invalidate(); showBackend(); },
+    changed: () => { definitionUnderlines.refresh(); automaticSuggestions.invalidate(); showBackend(); languageStatusUpdate?.(); },
     resolveBinary: resolveOccBinary,
     checkBinary: checkOccLsp,
     createClient: (binary, closed) => createLanguageClient(binary, closed, () => definitionUnderlines.refresh()),
@@ -314,7 +322,9 @@ export async function activate(
       void vscode.commands.executeCommand('setContext', 'openchoreo.loggedIn', !!authProvider.getSession());
       setResourceContextId(resourceContextId(authProvider.getContextInfo()));
       if (authProvider.getSession()) {
-        void languageServer?.refresh();
+        // A login after a logout: the server was stopped, so start it again rather than refresh it.
+        if (languageServer && !languageServer.isRunning()) void languageServer.restart();
+        else void languageServer?.refresh();
       } else {
         void languageServer?.stop().catch(() => log.debug('Could not stop the language server after logout.'));
       }
@@ -373,6 +383,36 @@ export async function activate(
 
   // The portal form a type's openAPIV3Schema becomes
   registerFormPreview(context, (arg) => resolveNode(arg, sidebarProvider));
+
+  // Links into the editor (portal, chat, teammates), and Copy Link
+  registerUriHandler(context, (arg) => resolveNode(arg, sidebarProvider));
+  // OpenChoreo as a VS Code account
+  registerAuthenticationProvider(context, authProvider);
+  // Ctrl+T over cluster and repository resources
+  const workspaceSymbols = new OpenChoreoWorkspaceSymbols(apiClientManager, authProvider, repoIndex);
+  context.subscriptions.push(workspaceSymbols, vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbols));
+  // Resource names in terminal output, and occ/kubectl commands run in the terminal
+  registerTerminalLinks(context, authProvider);
+  registerShellIntegration(context, {
+    activity, apiClientManager, authProvider,
+    refresh: () => { resourceExplorer.refresh(); infrastructureExplorer.refresh(); clusterExplorer.refresh(); },
+  });
+  // Links in OpenChoreo YAML, and the version/server status item
+  registerDocumentLinks(context);
+  const updateLanguageStatus = registerLanguageStatus(context, () => {
+    const info = authProvider.getContextInfo();
+    return {
+      version: vscode.workspace.getConfiguration('openchoreo').get<string>('schemaVersion', 'auto') === 'auto'
+        ? serverInfo.getVersion()?.raw
+        : vscode.workspace.getConfiguration('openchoreo').get<string>('schemaVersion'),
+      setting: vscode.workspace.getConfiguration('openchoreo').get<string>('schemaVersion', 'auto'),
+      backend: languageServer?.backend(),
+      context: info?.contextName,
+      namespace: info?.namespace,
+    };
+  });
+  context.subscriptions.push(serverInfo.onDidChange(updateLanguageStatus), authProvider.onDidChangeSession(updateLanguageStatus));
+  languageStatusUpdate = updateLanguageStatus;
 
   // Troubleshoot and fix-it hand-offs from the tree and the editor to chat
   registerChatHandoffs(context, (arg) => resolveNode(arg, sidebarProvider));

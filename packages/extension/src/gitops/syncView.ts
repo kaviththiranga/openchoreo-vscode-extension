@@ -64,6 +64,8 @@ export class GitOpsSyncView implements vscode.TreeDataProvider<Node>, vscode.Dis
   private readonly disposables: vscode.Disposable[] = [];
   private readonly view: vscode.TreeView<Node>;
   private apps: ArgoApp[] = [];
+  /** Check edited files even while the view is hidden (for the Explorer's drift badges). */
+  keepChecked = false;
   private argoError: string | undefined;
   private argoTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -82,7 +84,7 @@ export class GitOpsSyncView implements vscode.TreeDataProvider<Node>, vscode.Dis
         const known = new Set(repoIndex.entries().map(entryKey));
         for (const key of this.states.keys()) if (!known.has(key)) this.states.delete(key);
         this.changed.fire(undefined);
-        if (this.view.visible) void this.check(false);
+        if (this.view.visible || this.keepChecked) void this.check(false);
       }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
         for (const e of repoIndex.entries()) if (e.uri.toString() === doc.uri.toString()) this.states.delete(entryKey(e));
@@ -171,6 +173,30 @@ export class GitOpsSyncView implements vscode.TreeDataProvider<Node>, vscode.Dis
   /** Applications managing at least one OpenChoreo resource. */
   private argoApps(): ArgoApp[] {
     return this.apps.filter((a) => a.resources.length > 0);
+  }
+
+  /**
+   * How a repository file stands against the cluster: the worst state of its
+   * documents (differs or missing over synced), and Argo CD's view when it
+   * sees a resource of the file out of sync. Undefined when nothing was checked.
+   */
+  fileState(uri: vscode.Uri): { state: SyncState; argo?: string } | undefined {
+    const order: SyncState[] = ['differs', 'missing', 'error', 'synced'];
+    const entries = this.repoIndex.entries().filter((e) => e.uri.toString() === uri.toString());
+    const states = entries.map((e) => this.states.get(entryKey(e))?.state).filter((s): s is SyncState => !!s && s !== 'unchecked');
+    const argo = entries
+      .map((e) => findManaging(this.apps, e.kind, e.name, e.namespace)?.resource.status)
+      .find((s) => s && s !== 'Synced');
+    if (!states.length && !argo) return undefined;
+    const state = order.find((o) => states.includes(o)) ?? 'unchecked';
+    return { state, ...(argo ? { argo } : {}) };
+  }
+
+  /** Every repository file, for refreshing their decorations. */
+  files(): vscode.Uri[] {
+    const seen = new Map<string, vscode.Uri>();
+    for (const e of this.repoIndex.entries()) seen.set(e.uri.toString(), e.uri);
+    return [...seen.values()];
   }
 
   argoAppOf(node: unknown): ArgoApp | undefined {

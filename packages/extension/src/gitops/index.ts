@@ -14,6 +14,7 @@ import { registerGenerateCommands } from './generate';
 import { GitOpsRepoIndex } from './repoIndex';
 import { GitOpsSyncView } from './syncView';
 import { ArgoCdClient } from './argoStatus';
+import { DriftDecorations } from './driftDecorations';
 
 export function registerGitOps(
   context: vscode.ExtensionContext,
@@ -40,8 +41,13 @@ export function registerGitOps(
 
   const argo = new ArgoCdClient(context.secrets);
   const syncView = new GitOpsSyncView(repoIndex, deps.apiClientManager, deps.authProvider, argo);
+  const drift = new DriftDecorations(syncView);
   context.subscriptions.push(
     syncView,
+    drift,
+    vscode.window.registerFileDecorationProvider(drift),
+    // Drift badges need checks while the GitOps view is closed: a first one once logged in, then on edits.
+    deps.authProvider.onDidChangeSession(() => startBackgroundChecks()),
     vscode.commands.registerCommand('openchoreo.gitopsCheckSync', () => syncView.check(true)),
     vscode.commands.registerCommand('openchoreo.argocdSync', async (node: unknown) => {
       const app = syncView.argoAppOf(node);
@@ -82,6 +88,14 @@ export function registerGitOps(
       void syncView.loadArgo();
     }),
   );
+  let started = false;
+  const startBackgroundChecks = () => {
+    syncView.keepChecked = vscode.workspace.getConfiguration('openchoreo.gitops').get<boolean>('explorerDecorations', true);
+    if (started || !syncView.keepChecked || !deps.authProvider.getSession()) return;
+    started = true;
+    void repoIndex.whenReady().then(() => { if (repoIndex.hasRepository) void syncView.check(false); });
+  };
+  setTimeout(startBackgroundChecks, 5_000);
   registerGenerateCommands(context, { repoIndex, resolveBinary: deps.resolveBinary });
   registerDefinitions(context, { repoIndex, namespace: () => deps.authProvider.getContextInfo()?.namespace, enabled: () => !deps.languageServerActive?.() });
 
