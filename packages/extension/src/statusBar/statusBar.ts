@@ -77,6 +77,13 @@ export class StatusBarManager implements vscode.Disposable {
     // a falsy value that does NOT mean "expired".
     if (session.securityEnabled) {
       const token = await this.authProvider.getToken();
+      if (!token && this.authProvider.isUnreachable()) {
+        this.statusBarItem.text = '$(debug-disconnect) OC: Unreachable';
+        this.statusBarItem.tooltip = `Can't reach the control plane at ${session.controlPlaneUrl}. Retrying every minute.`;
+        this.statusBarItem.command = 'openchoreo.login';
+        this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        return;
+      }
       if (!token) {
         this.statusBarItem.text = '$(warning) OC: Session expired';
         this.statusBarItem.tooltip =

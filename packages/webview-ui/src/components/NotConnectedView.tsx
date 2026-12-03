@@ -10,6 +10,7 @@ interface NotConnectedViewProps {
   cliVersion?: string;
   cliVersionDetails?: string;
   loginError?: string;
+  controlPlaneUrl?: string;
 }
 
 /**
@@ -23,6 +24,7 @@ export function NotConnectedView({
   cliVersion,
   cliVersionDetails,
   loginError,
+  controlPlaneUrl,
 }: NotConnectedViewProps) {
   const openExternal = (url: string) => vscode.postMessage({ type: 'openExternal', url });
 
@@ -37,6 +39,7 @@ export function NotConnectedView({
             cliVersionDetails={cliVersionDetails}
           />
         )}
+        {status === 'unreachable' && <UnreachablePanel controlPlaneUrl={controlPlaneUrl} />}
         {status === 'logging-in' && <LoggingInPanel />}
         {status === 'login-failed' && <LoginFailedPanel loginError={loginError} openExternal={openExternal} />}
         <OnboardingFooter openExternal={openExternal} />
@@ -104,7 +107,7 @@ function NoSessionPanel({
         onClick={() => vscode.postMessage({ type: 'startLogin' })}
       >
         <i class="codicon codicon-sign-in" />
-        <span>Login with OpenChoreo CLI</span>
+        <span>{expired ? 'Log in again' : 'Login with OpenChoreo CLI'}</span>
       </button>
       {cliVersion && (
         <p class="onboarding-footnote">
@@ -120,6 +123,34 @@ function NoSessionPanel({
           )}
         </p>
       )}
+    </div>
+  );
+}
+
+function UnreachablePanel({ controlPlaneUrl }: { controlPlaneUrl?: string }) {
+  return (
+    <div class="onboarding-panel">
+      <i class="codicon codicon-debug-disconnect onboarding-icon" />
+      <h3 class="onboarding-title">Can't reach OpenChoreo</h3>
+      <p class="onboarding-body">
+        Your session needs a new token, but the control plane
+        {controlPlaneUrl ? <> at <code>{controlPlaneUrl}</code></> : ''} did not answer.
+        Check your network or VPN. The extension tries again every minute.
+      </p>
+      <button
+        class="vscode-button vscode-button-primary"
+        onClick={() => vscode.postMessage({ type: 'retryConnection' })}
+      >
+        <i class="codicon codicon-refresh" />
+        <span>Retry</span>
+      </button>
+      <button
+        class="vscode-button vscode-button-secondary"
+        onClick={() => vscode.postMessage({ type: 'startLogin' })}
+      >
+        <i class="codicon codicon-sign-in" />
+        <span>Log in again</span>
+      </button>
     </div>
   );
 }

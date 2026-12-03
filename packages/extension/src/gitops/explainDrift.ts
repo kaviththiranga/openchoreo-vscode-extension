@@ -13,6 +13,7 @@ import { aiFeaturesEnabled, openChat } from '../ai/chatHandoffs';
 import { fetchLive, liveYaml, resourceAt } from './compare';
 import { describeOwner, gitopsOwner } from './managed';
 import type { RepoEntry } from './repoIndex';
+import { showActionError } from '../auth/sessionPrompt';
 
 /** A unified diff of two texts, line by line (LCS), with `context` lines around changes. */
 export function unifiedDiff(before: string, after: string, labels: [string, string], context = 3): string {
@@ -71,7 +72,7 @@ export function registerExplainDrift(context: vscode.ExtensionContext, apiClient
       try {
         live = await fetchLive(apiClientManager, key);
       } catch (err) {
-        return void vscode.window.showErrorMessage(`Could not read ${key.kind} "${key.name}" from the cluster: ${err instanceof Error ? err.message : err}`);
+        return showActionError(`Could not read ${key.kind} "${key.name}" from the cluster`, err);
       }
       const owner = gitopsOwner(live?.metadata as Parameters<typeof gitopsOwner>[0]);
       if (!live) {

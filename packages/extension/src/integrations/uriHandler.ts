@@ -9,6 +9,7 @@
 import * as vscode from 'vscode';
 import { kindSpec, kindSpecForNode } from '../kinds/registry';
 import type { ResourceNodeData } from '../treeView/types';
+import { showActionError } from '../auth/sessionPrompt';
 
 export const EXTENSION_ID = 'KavithLokuhewage.openchoreo-unofficial';
 
@@ -99,7 +100,7 @@ export function registerUriHandler(context: vscode.ExtensionContext, resolveNode
         try {
           target = parseLink(uri);
         } catch (err) {
-          void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+          showActionError('', err);
           return;
         }
         const node = linkNode(target);

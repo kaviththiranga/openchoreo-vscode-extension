@@ -16,6 +16,7 @@ export type TreeSection = 'projects' | 'infrastructure' | 'cluster';
  * - no-cli:       occ CLI binary not found on $PATH
  * - no-session:   occ installed but no valid session in ~/.openchoreo/config
  * - session-expired: logged in, but the token expired and could not be refreshed
+ * - unreachable:  the token expired and the control plane did not answer the refresh
  * - logging-in:   an `occ login` child process is currently running
  * - login-failed: the last login attempt exited with a non-zero status
  */
@@ -24,6 +25,7 @@ export type ConnectionStatus =
   | 'no-cli'
   | 'no-session'
   | 'session-expired'
+  | 'unreachable'
   | 'logging-in'
   | 'login-failed';
 
@@ -45,6 +47,8 @@ export interface AuthState {
    * "auth disabled" badge and hides the user chip (no JWT identity exists).
    */
   securityDisabled?: boolean;
+  /** The control plane of the current context, shown when it can't be reached. */
+  controlPlaneUrl?: string;
 }
 
 // Webview → Extension
@@ -59,6 +63,7 @@ export type WebviewToExtMessage =
   | { type: 'startLogin' }
   | { type: 'cancelLogin' }
   | { type: 'recheckCli' }
+  | { type: 'retryConnection' }
   | { type: 'downloadCli' }
   | { type: 'openExternal'; url: string };
 

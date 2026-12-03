@@ -25,6 +25,7 @@ export type ConnectionStatus =
   | 'no-cli'
   | 'no-session'
   | 'session-expired'
+  | 'unreachable'
   | 'logging-in'
   | 'login-failed';
 
@@ -45,6 +46,8 @@ export interface AuthState {
    * chip (there's no JWT identity when auth is disabled).
    */
   securityDisabled?: boolean;
+  /** The control plane of the current context, shown when it can't be reached. */
+  controlPlaneUrl?: string;
 }
 
 // ── Webview → Extension ──────────────────────────────────────────────
@@ -60,6 +63,7 @@ export type WebviewToExtMessage =
   | { type: 'startLogin' }
   | { type: 'cancelLogin' }
   | { type: 'recheckCli' }
+  | { type: 'retryConnection' }
   | { type: 'downloadCli' }
   | { type: 'openExternal'; url: string };
 

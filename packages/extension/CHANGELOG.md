@@ -6,6 +6,7 @@
 - Fix: the observability menus (Show Metrics, Cost, Traces, …) could stay hidden on OpenChoreo 1.4, because the server version was read before the menus listened for it
 - Fix: when the session expired while the window sat idle, the sidebar kept its old tree until you switched views. The session is now checked every minute and when the window gets focus again: an expired session shows **Session expired** with a login button, and a tree left idle for 5 minutes reloads
 - Fix: an action that failed because the session expired (opening a resource, deploying, building, …) showed a long error. It now says the session expired, with a **Log In** button; the API rejecting the token (401) does the same
+- Fix: a token refresh that failed because the control plane could not be reached (offline, VPN down) showed "Session expired". The sidebar and the status bar now say the control plane is unreachable, with **Retry**, and the extension tries again every minute; only a refused refresh asks for a new login
 
 ## 0.8.0 — 2026-12-02
 

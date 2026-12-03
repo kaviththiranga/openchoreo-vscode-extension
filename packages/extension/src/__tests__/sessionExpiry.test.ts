@@ -38,7 +38,7 @@ describe('session expiry', () => {
     writeConfig(file, jwt(Date.now() / 1000 - 10));
     vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: () => file } as never);
     auth = new OccConfigAuthProvider({ subscriptions: [] } as never);
-    refresh = vi.fn(async () => undefined);
+    refresh = vi.fn(async (): Promise<{ token?: string; unreachable?: boolean }> => ({}));
     (auth as unknown as { refreshWithRetry: typeof refresh }).refreshWithRetry = refresh;
     changes = 0;
     auth.onDidChangeSession(() => changes++);
@@ -61,7 +61,7 @@ describe('session expiry', () => {
 
   it('comes back when a later refresh works', async () => {
     await auth.checkSession();
-    refresh.mockResolvedValueOnce('fresh');
+    refresh.mockResolvedValueOnce({ token: 'fresh' });
     expect(await auth.checkSession()).toBe(true);
     expect(auth.isExpired()).toBe(false);
     expect(changes).toBe(2);
@@ -73,6 +73,19 @@ describe('session expiry', () => {
     auth.reload();
     expect(auth.isExpired()).toBe(false);
     expect(await auth.getToken()).toBeTruthy();
+  });
+
+  it('tells an unreachable control plane from an expired session, and comes back with the network', async () => {
+    refresh.mockResolvedValue({ unreachable: true });
+    expect(await auth.checkSession()).toBe(true);
+    expect(auth.isUnreachable()).toBe(true);
+    expect(auth.isExpired()).toBe(false);
+    expect(auth.noClientLabel()).toMatch(/Can't reach/);
+    expect(await auth.checkSession()).toBe(false);
+    refresh.mockResolvedValue({ token: 'fresh' });
+    expect(await auth.checkSession()).toBe(true);
+    expect(auth.isUnreachable()).toBe(false);
+    expect(changes).toBe(2);
   });
 
   it('keeps a valid token as is', async () => {
@@ -98,7 +111,7 @@ describe('login prompt', () => {
     Object.assign(vscode.window, { showWarningMessage: warn, showErrorMessage: error });
     Object.assign(vscode.commands, { executeCommand: execute });
     session = {};
-    registerSessionPrompt({ getSession: () => session, checkSession: async () => false } as never);
+    registerSessionPrompt({ getSession: () => session, checkSession: async () => false, isUnreachable: () => false } as never);
   });
 
   it('recognizes errors of a missing or expired login', () => {
@@ -120,6 +133,16 @@ describe('login prompt', () => {
     await promptLogin();
     expect(warn).toHaveBeenCalledWith('Your OpenChoreo session has expired. Log in again to continue.', 'Log In');
     expect(execute).toHaveBeenCalledWith('openchoreo.login');
+  });
+
+  it('offers Retry, not Log In, when the control plane is unreachable', async () => {
+    const checkSession = vi.fn(async () => false);
+    registerSessionPrompt({ getSession: () => session, checkSession, isUnreachable: () => true, getContextInfo: () => ({ controlPlaneUrl: 'http://cp' }) } as never);
+    warn.mockResolvedValue('Retry');
+    await promptLogin();
+    expect(warn).toHaveBeenCalledWith("Can't reach the OpenChoreo control plane at http://cp. Check your network or VPN.", 'Retry');
+    expect(execute).not.toHaveBeenCalled();
+    expect(checkSession).toHaveBeenCalledTimes(2);
   });
 
   it('says "not logged in" without a session', async () => {
@@ -153,7 +176,7 @@ describe('login prompt', () => {
 describe('sidebar after time away', () => {
   let windowState: vscode.EventEmitter<{ focused: boolean }>;
 
-  function sidebar(options: { expired?: boolean; changed?: boolean } = {}) {
+  function sidebar(options: { expired?: boolean; unreachable?: boolean; changed?: boolean } = {}) {
     windowState = new vscode.EventEmitter<{ focused: boolean }>();
     Object.assign(vscode.window, { onDidChangeWindowState: windowState.event });
     const explorer = () => ({ onDidChangeTreeData: new vscode.EventEmitter<void>().event, refresh: vi.fn(), getChildren: vi.fn(async () => []) });
@@ -163,6 +186,7 @@ describe('sidebar after time away', () => {
       getSession: () => ({ securityEnabled: true }),
       getUserIdentity: () => undefined,
       isExpired: () => !!options.expired,
+      isUnreachable: () => !!options.unreachable,
       checkSession: vi.fn(async () => !!options.changed),
     };
     const loginRunner = { onStateChange: new vscode.EventEmitter<void>().event, isRunning: () => false, consumeLastError: () => undefined };
@@ -209,6 +233,16 @@ describe('sidebar after time away', () => {
     expect(s.posted).toEqual([]);
   });
 
+  it('shows an unreachable control plane, and retries on request', async () => {
+    const s = sidebar({ unreachable: true });
+    await (s.provider as unknown as { handleMessage: (m: unknown) => Promise<void> }).handleMessage({ type: 'retryConnection' });
+    expect(s.auth.checkSession).toHaveBeenCalledOnce();
+    expect(s.posted).toContainEqual(expect.objectContaining({
+      type: 'setAuthState',
+      state: expect.objectContaining({ status: 'unreachable', connected: false }),
+    }));
+  });
+
   it('shows "Session expired" instead of the tree', async () => {
     const s = sidebar({ expired: true });
     await (s.provider as unknown as { sendAuthState: () => Promise<void> }).sendAuthState();
@@ -216,5 +250,49 @@ describe('sidebar after time away', () => {
       type: 'setAuthState',
       state: expect.objectContaining({ status: 'session-expired', connected: false }),
     }));
+  });
+});
+
+describe('token refresh outcome', () => {
+  let dir: string;
+  let auth: OccConfigAuthProvider;
+  const refreshToken = (a: OccConfigAuthProvider) =>
+    (a as unknown as { refreshToken: (s: unknown) => Promise<{ token?: string; unreachable?: boolean }> }).refreshToken(a.getSession());
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'occ-'));
+    const file = path.join(dir, 'config');
+    writeConfig(file, jwt(Date.now() / 1000 - 10));
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: () => file } as never);
+    auth = new OccConfigAuthProvider({ subscriptions: [] } as never);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** fetch answering the metadata and discovery documents, and the token endpoint with `token`. */
+  function server(token: () => Response) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/oauth-protected-resource')) return Response.json({ openchoreo_security_enabled: true, authorization_servers: ['http://idp'] });
+      if (url.endsWith('/openid-configuration')) return Response.json({ token_endpoint: 'http://idp/token' });
+      return token();
+    }));
+  }
+
+  it('is unreachable when the server does not answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    expect(await refreshToken(auth)).toEqual({ unreachable: true });
+  });
+
+  it('is unreachable when the identity provider fails (5xx)', async () => {
+    server(() => new Response('', { status: 503 }));
+    expect(await refreshToken(auth)).toEqual({ unreachable: true });
+  });
+
+  it('needs a login when the refresh token is refused', async () => {
+    server(() => Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    expect(await refreshToken(auth)).toEqual({});
   });
 });

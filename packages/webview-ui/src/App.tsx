@@ -239,6 +239,7 @@ export function App() {
         cliVersion={authState.cliVersion}
         cliVersionDetails={authState.cliVersionDetails}
         loginError={authState.loginError}
+        controlPlaneUrl={authState.controlPlaneUrl}
       />
     );
   }

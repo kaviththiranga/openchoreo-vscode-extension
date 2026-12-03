@@ -71,7 +71,7 @@ export class InfrastructureExplorerProvider
     if (!client) {
       return [
         {
-          label: 'Session expired. Run "occ login" to re-authenticate.',
+          label: this.authProvider.noClientLabel(),
           type: 'no-connection',
           contextValue: 'no-connection',
           childrenMode: 'none',

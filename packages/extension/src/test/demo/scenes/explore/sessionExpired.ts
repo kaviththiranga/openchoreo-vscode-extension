@@ -55,3 +55,42 @@ export const sessionExpired: Scene = {
     await demo.pause(1200);
   },
 };
+
+/**
+ * The token needs a refresh while the control plane is unreachable (offline,
+ * VPN down): the sidebar says so and offers Retry, not a login. It writes the
+ * occ config, so run it on a copy (OCC_CONFIG); teardown puts the login back.
+ */
+export const controlPlaneUnreachable: Scene = {
+  name: 'control-plane-unreachable',
+  title: "An unreachable control plane: the sidebar offers Retry, not a new login",
+  requires: ['cluster'],
+  setup: sessionExpired.setup,
+  teardown: sessionExpired.teardown,
+  async run(demo) {
+    const page = demo.page;
+    await demo.pause(800);
+    // The token expires while nothing answers at the control plane's address.
+    const config = parse(saved!) as {
+      controlplanes: Array<{ url: string }>;
+      credentials: Array<{ token: string; refreshToken: string }>;
+    };
+    for (const plane of config.controlplanes) plane.url = 'http://127.0.0.1:9';
+    for (const credential of config.credentials) Object.assign(credential, { token: expiredToken(), refreshToken: 'still-valid' });
+    fs.writeFileSync(occConfigPath(), stringify(config), { mode: 0o600 });
+    const panel = sidebar(page).locator('.onboarding-panel', { hasText: "Can't reach OpenChoreo" });
+    await panel.waitFor({ timeout: 30_000 });
+    await demo.pause(900);
+    await demo.mark('sidebar', panel);
+    await demo.screenshot('unreachable-sidebar');
+    await parkMouse(page);
+    await demo.command('OpenChoreo: Select Namespace');
+    const toast = page.locator('.notification-toast', { hasText: /Can't reach the OpenChoreo control plane/ }).first();
+    await toast.waitFor({ timeout: 15_000 });
+    await toast.getByRole('button', { name: 'Retry' }).waitFor({ timeout: 5_000 });
+    await demo.pause(800);
+    await demo.mark('prompt', toast);
+    await demo.screenshot('unreachable-prompt');
+    await demo.pause(1200);
+  },
+};

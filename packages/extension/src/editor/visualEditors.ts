@@ -17,6 +17,7 @@ import { esc, STYLE } from '../observability/charts';
 import { FORM_CORE } from './formPreviewPanel';
 import { formModel, initialValues, renderForm } from './portalForm';
 import { addPromotion, findChunk, pipelineGraph, promotionOrder, pruneDefaults, removePromotion, setComponentParameters } from './visualEdits';
+import { showActionError } from '../auth/sessionPrompt';
 
 export const PIPELINE_EDITOR = 'openchoreo.pipelineEditor';
 export const COMPONENT_EDITOR = 'openchoreo.componentEditor';
@@ -177,7 +178,7 @@ export function registerVisualEditors(
           if (m.type === 'remove' && m.source && m.target) await replaceAll(document, removePromotion(document.getText(), m.source, m.target));
           candidates = await environments();
         } catch (err) {
-          void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+          showActionError('', err);
         }
       });
     },
@@ -207,7 +208,7 @@ export function registerVisualEditors(
           lastWritten = next;
           await replaceAll(document, next);
         } catch (err) {
-          void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+          showActionError('', err);
         }
       });
     },

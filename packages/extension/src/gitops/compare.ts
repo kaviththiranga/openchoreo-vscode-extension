@@ -16,6 +16,7 @@ import { ResourceService } from '../services/resourceService';
 import type { ResourceNodeData } from '../treeView/types';
 import { isZero, toDesiredState } from './managed';
 import type { GitOpsRepoIndex, RepoEntry } from './repoIndex';
+import { showActionError } from '../auth/sessionPrompt';
 
 export const LIVE_SCHEME = 'openchoreo-live';
 
@@ -204,7 +205,7 @@ export function registerCompareCommands(
           vscode.window.showWarningMessage('Open an OpenChoreo YAML file to compare it with the cluster.');
         }
       } catch (err) {
-        vscode.window.showErrorMessage(`Compare with Cluster failed: ${err instanceof Error ? err.message : err}`);
+        showActionError('Compare with Cluster failed', err);
       }
     }),
 

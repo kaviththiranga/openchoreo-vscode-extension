@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { OccConfigAuthProvider } from '../auth/authProvider';
 import type { ApiClientManager } from '../api/apiClient';
 import { log } from '../logging/logger';
-import { promptLogin } from '../auth/sessionPrompt';
+import { promptLogin, showActionError } from '../auth/sessionPrompt';
 
 const CREATE_NS_LABEL = '$(add) Create New Namespace...';
 
@@ -75,9 +75,7 @@ export function registerNamespaceSelector(
           );
         } catch (err) {
           log.error('Failed to fetch namespaces', err);
-          vscode.window.showErrorMessage(
-            `Failed to load namespaces: ${err instanceof Error ? err.message : 'Connection error'}. Try "occ login" to re-authenticate.`,
-          );
+          showActionError('Failed to load namespaces', err);
         }
       },
     ),

@@ -209,6 +209,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.loginRunner.cancel();
         break;
 
+      case 'retryConnection':
+        // A changed session re-sends the state itself; otherwise it is still unreachable.
+        if (!(await this.authProvider.checkSession())) this.sendAuthState();
+        break;
+
       case 'recheckCli':
         await this.occCliDetector.recheck();
         this.sendAuthState();
@@ -263,6 +268,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
       status = 'no-session';
     } else if (this.authProvider.isExpired()) {
       status = 'session-expired';
+    } else if (this.authProvider.isUnreachable()) {
+      status = 'unreachable';
     } else {
       status = 'connected';
     }
@@ -277,6 +284,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
       cliVersionDetails: cliInfo.versionDetails,
       loginError,
       securityDisabled: session ? !session.securityEnabled : undefined,
+      controlPlaneUrl: contextInfo?.controlPlaneUrl,
     };
     this.postMessage({ type: 'setAuthState', state });
   }

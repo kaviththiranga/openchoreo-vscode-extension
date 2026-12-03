@@ -20,6 +20,7 @@ import {
   type DevLoopDeps,
 } from '../commands/devLoopCommands';
 import { TunnelManager, type TunnelSession } from './tunnels';
+import { showActionError } from '../auth/sessionPrompt';
 
 export interface OpenChoreoLaunchSettings {
   environment: string;
@@ -187,7 +188,7 @@ export function registerDebugAgainstEnv(context: vscode.ExtensionContext, deps: 
           );
         }
       } catch (err) {
-        vscode.window.showErrorMessage(`Debug Against Environment failed: ${err instanceof Error ? err.message : err}`);
+        showActionError('Debug Against Environment failed', err);
       }
     }),
 

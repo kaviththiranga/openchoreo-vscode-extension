@@ -18,6 +18,7 @@ import { log } from '../logging/logger';
 import { occTerminalEnv } from '../cli/cliPath';
 import { terminalBinary } from '../cli/terminalPath';
 import { RuntimeLogTail } from '../devloop/runtimeLogTail';
+import { showActionError } from '../auth/sessionPrompt';
 
 type Client = NonNullable<Awaited<ReturnType<ApiClientManager['getClient']>>>;
 
@@ -53,7 +54,7 @@ export function registerDevLoopCommands(context: vscode.ExtensionContext, deps: 
           await fn(...args);
         } catch (err) {
           log.error(`${id} failed`, err);
-          vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+          showActionError('', err);
         }
       }),
     );

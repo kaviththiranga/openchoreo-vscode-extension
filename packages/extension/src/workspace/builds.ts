@@ -15,6 +15,7 @@ import type { SourcedComponent } from './componentSources';
 import { readPath, writePath } from './repositoryFields';
 import type { GitRepository } from '../git/gitApi';
 import type { ActivityFollower, ActivityStatus, Outcome } from '../notifications/activityFollower';
+import { showActionError } from '../auth/sessionPrompt';
 
 const POLL_MS = 5_000;
 const FIND_TIMEOUT_MS = 3 * 60_000;
@@ -138,7 +139,7 @@ export class BuildFollower implements vscode.Disposable {
       });
       void this.followRun(component, runName, commit);
     } catch (err) {
-      vscode.window.showErrorMessage(`Build failed to start: ${err instanceof Error ? err.message : err}`);
+      showActionError('Build failed to start', err);
     }
   }
 

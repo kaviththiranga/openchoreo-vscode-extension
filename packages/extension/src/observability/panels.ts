@@ -17,6 +17,7 @@ import {
   barChart, esc, formatBytes, formatCpu, formatMoney, formatMs, formatPercent, formatSeconds, lineChart, STYLE, topologySvg, waterfall, waterfallHtml,
 } from './charts';
 import { average, type HttpMetrics, type Incident, type ObserverClient, type Scope } from './observerClient';
+import { showActionError } from '../auth/sessionPrompt';
 
 export const RANGES: Record<string, { ms: number; step: string; label: string }> = {
   '15m': { ms: 15 * 60_000, step: '1m', label: '15 min' },
@@ -226,7 +227,7 @@ export function registerObservabilityPanels(
       try {
         await fn(...args);
       } catch (err) {
-        void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+        showActionError('', err);
       }
     }));
 

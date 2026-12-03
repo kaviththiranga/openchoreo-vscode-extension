@@ -6,7 +6,7 @@ import type { OccConfigAuthProvider } from './authProvider';
 
 /** Messages of errors caused by a missing or expired login (from the extension, occ and the API). */
 const AUTH_ERROR =
-  /not authenticated|session (has )?expired|unauthori[sz]ed|\b401\b|token (is |has )?expired|invalid[_ ]token|run "?occ login/i;
+  /not authenticated|not connected to openchoreo|authentication required|session (has )?expired|unauthori[sz]ed|\b401\b|token (is |has )?expired|invalid[_ ]token|run "?occ login/i;
 
 /** Whether `error` failed because the user is not logged in, or their session expired. */
 export function isAuthError(error: unknown): boolean {
@@ -23,7 +23,8 @@ export function registerSessionPrompt(provider: OccConfigAuthProvider): void {
 }
 
 /**
- * Tells the user they must log in, with a Log In button. Only one prompt shows
+ * Tells the user they must log in, with a Log In button (or, when the control
+ * plane did not answer, that it can't be reached, with Retry). Only one prompt shows
  * at a time: actions that fail together (a sidebar refresh, an open editor) ask once.
  */
 export async function promptLogin(): Promise<void> {
@@ -32,6 +33,13 @@ export async function promptLogin(): Promise<void> {
   if (showing) return;
   showing = true;
   try {
+    if (authProvider?.isUnreachable()) {
+      const url = authProvider.getContextInfo()?.controlPlaneUrl;
+      if (await vscode.window.showWarningMessage(`Can't reach the OpenChoreo control plane${url ? ` at ${url}` : ''}. Check your network or VPN.`, 'Retry')) {
+        await authProvider.checkSession();
+      }
+      return;
+    }
     const message = authProvider?.getSession()
       ? 'Your OpenChoreo session has expired. Log in again to continue.'
       : 'You are not logged in to OpenChoreo.';
@@ -43,11 +51,12 @@ export async function promptLogin(): Promise<void> {
   }
 }
 
-/** Shows `prefix: <error>`, or the login prompt when the error is a session error. */
+/** Shows `prefix: <error>` (the error alone without a prefix), or the login prompt when the error is a session error. */
 export function showActionError(prefix: string, error: unknown): void {
   if (isAuthError(error)) {
     void promptLogin();
     return;
   }
-  void vscode.window.showErrorMessage(`${prefix}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  const message = error instanceof Error ? error.message : error === undefined ? 'Unknown error' : String(error);
+  void vscode.window.showErrorMessage(prefix ? `${prefix}: ${message}` : message);
 }

@@ -88,6 +88,12 @@ interface OidcDiscovery {
   authorization_endpoint: string;
 }
 
+/** A token refresh: the new token, or none, and whether that was because the server could not be reached. */
+interface RefreshResult {
+  token?: string;
+  unreachable?: boolean;
+}
+
 const CONFIG_DIR = path.join(os.homedir(), '.openchoreo');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config');
 
@@ -141,6 +147,7 @@ export class OccConfigAuthProvider implements vscode.Disposable {
 
     // A token expires without the config changing: check it every minute so the
     // sidebar and the status bar show the expired session, not stale data.
+    // An unreachable control plane is retried too, so the session comes back with the network.
     const sessionCheck = setInterval(() => {
       if (!this.isExpired()) void this.getToken();
     }, 60_000);
@@ -315,53 +322,70 @@ export class OccConfigAuthProvider implements vscode.Disposable {
       this.refreshing ??= this.refreshWithRetry(session).finally(() => {
         this.refreshing = undefined;
       });
-      const token = await this.refreshing;
-      this.setExpiredToken(token ? undefined : session.token);
-      return token;
+      const result = await this.refreshing;
+      this.setProblem(result.token ? undefined : { token: session.token, kind: result.unreachable ? 'unreachable' : 'expired' });
+      return result.token;
     }
 
     return session.token;
   }
 
-  private refreshing: Promise<string | undefined> | undefined;
+  private refreshing: Promise<RefreshResult> | undefined;
 
-  /** The access token that expired and could not be refreshed: the session is expired while it is current. */
-  private expiredToken: string | undefined;
+  /** Why the current token can't be used: it expired for good, or the control plane didn't answer the refresh. */
+  private problem: { token: string; kind: 'expired' | 'unreachable' } | undefined;
 
-  /** Whether the session's token expired and could not be refreshed (a new login clears it). */
-  isExpired(): boolean {
+  private hasProblem(kind: 'expired' | 'unreachable'): boolean {
     const session = this.getSession();
-    return !!session?.securityEnabled && session.token === this.expiredToken;
+    return !!session?.securityEnabled && this.problem?.kind === kind && session.token === this.problem.token;
+  }
+
+  /** Whether the session's token expired and the server refused to refresh it (a new login clears it). */
+  isExpired(): boolean {
+    return this.hasProblem('expired');
+  }
+
+  /** Whether the token expired and the control plane could not be reached to refresh it (retried every minute). */
+  isUnreachable(): boolean {
+    return this.hasProblem('unreachable');
+  }
+
+  /** The label of a tree that has no API client: the session expired, or the control plane is unreachable. */
+  noClientLabel(): string {
+    return this.isUnreachable()
+      ? "Can't reach the OpenChoreo control plane. Retrying every minute."
+      : 'Session expired. Run "occ login" to re-authenticate.';
   }
 
   /**
    * Checks the token now, refreshing it when it expired. Returns whether the
-   * session changed (expired, or came back); onDidChangeSession has then fired.
+   * session changed (expired, unreachable, or back); onDidChangeSession has then fired.
    */
   async checkSession(): Promise<boolean> {
-    const expired = this.isExpired();
+    const before = this.problem;
     await this.getToken();
-    return expired !== this.isExpired();
+    return before !== this.problem;
   }
 
-  private setExpiredToken(token: string | undefined): void {
-    if (token === this.expiredToken) return;
-    this.expiredToken = token;
+  private setProblem(problem: { token: string; kind: 'expired' | 'unreachable' } | undefined): void {
+    if (problem?.token === this.problem?.token && problem?.kind === this.problem?.kind) return;
+    this.problem = problem;
     this.onDidChangeSessionEmitter.fire();
   }
 
-  private async refreshWithRetry(session: AuthSession): Promise<string | undefined> {
+  private async refreshWithRetry(session: AuthSession): Promise<RefreshResult> {
     log.info('Token expired, attempting refresh...');
+    let result: RefreshResult = {};
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
-      const refreshed = await this.refreshToken(session);
-      if (refreshed) {
+      result = await this.refreshToken(session);
+      if (result.token) {
         log.info('Token refreshed successfully');
-        return refreshed;
+        return result;
       }
     }
-    log.error('Token refresh failed');
-    return undefined;
+    log.error(result.unreachable ? 'Token refresh failed: the control plane did not answer' : 'Token refresh failed');
+    return result;
   }
 
   /**
@@ -502,28 +526,28 @@ export class OccConfigAuthProvider implements vscode.Disposable {
    * 1. GET /.well-known/oauth-protected-resource → authorization server URL
    * 2. GET {authServer}/.well-known/openid-configuration → token endpoint
    */
-  private async refreshToken(session: AuthSession): Promise<string | undefined> {
+  private async refreshToken(session: AuthSession): Promise<RefreshResult> {
     // Client-credentials logins (service accounts) have no refresh token: mint a new token, as occ does.
     const credential = this.config?.credentials.find((c) => c.name === session.context.credentials);
     const clientSecret = session.authMethod === 'client_credentials' ? credential?.clientSecret : undefined;
     if (!session.refreshToken && !clientSecret) {
-      return undefined;
+      return {};
     }
 
     try {
       // Step 1: Fetch OAuth protected resource metadata (RFC 9728)
       log.debug(`Fetching auth metadata from ${session.controlPlaneUrl}`);
-      const metadata = await this.fetchAuthMetadata(session.controlPlaneUrl);
+      const metadata = await this.fetchAuthMetadata(session.controlPlaneUrl, true);
       if (!metadata || !metadata.openchoreo_security_enabled) {
         log.debug('Security disabled or metadata unavailable, using existing token');
-        return session.token;
+        return { token: session.token };
       }
 
       if (
         !metadata.authorization_servers ||
         metadata.authorization_servers.length === 0
       ) {
-        return undefined;
+        return {};
       }
 
       // Step 2: Fetch OIDC discovery from the authorization server
@@ -532,7 +556,7 @@ export class OccConfigAuthProvider implements vscode.Disposable {
       const oidcConfig = await this.fetchOidcDiscovery(authServer);
       if (!oidcConfig) {
         log.error('Failed to fetch OIDC discovery');
-        return undefined;
+        return { unreachable: true };
       }
 
       // Exchange the refresh token (or the client credentials) for a new access token
@@ -555,7 +579,8 @@ export class OccConfigAuthProvider implements vscode.Disposable {
       });
 
       if (!response.ok) {
-        return undefined;
+        // The server refused the refresh token (4xx), or failed itself (5xx): only the first needs a login.
+        return response.status >= 500 ? { unreachable: true } : {};
       }
 
       const data = (await response.json()) as {
@@ -570,10 +595,11 @@ export class OccConfigAuthProvider implements vscode.Disposable {
         data.refresh_token ?? session.refreshToken,
       );
 
-      return data.access_token;
+      return { token: data.access_token };
     } catch (err) {
+      // fetch throws when the server can't be reached (DNS, connection refused, offline).
       log.error('Token refresh failed', err);
-      return undefined;
+      return { unreachable: true };
     }
   }
 
@@ -582,6 +608,7 @@ export class OccConfigAuthProvider implements vscode.Disposable {
    */
   private async fetchAuthMetadata(
     controlPlaneUrl: string,
+    throwWhenUnreachable = false,
   ): Promise<OAuthProtectedResourceMetadata | undefined> {
     try {
       const response = await fetch(
@@ -591,7 +618,8 @@ export class OccConfigAuthProvider implements vscode.Disposable {
         return undefined;
       }
       return (await response.json()) as OAuthProtectedResourceMetadata;
-    } catch {
+    } catch (err) {
+      if (throwWhenUnreachable) throw err;
       return undefined;
     }
   }
